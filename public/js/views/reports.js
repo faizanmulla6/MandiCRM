@@ -1,0 +1,633 @@
+import {
+  api, fmtINR, fmtDate, todayISO, esc, toast,
+  renderMandiBuyerReceiptHtml, renderMandiFarmerReceiptHtml,
+  printThermalReceipt, shareOnWhatsApp, buildBuyerWhatsAppText, buildFarmerWhatsAppText,
+  renderThermalBuyerReceiptHtml, renderThermalFarmerReceiptHtml,
+  COMPANY_ATTRIBUTION
+} from '../api.js';
+
+function getPrintSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('mandicrm_print_settings') || '{}');
+    return {
+      pageSize: saved.pageSize || 'A4',
+      orientation: saved.orientation || 'portrait',
+      margin: saved.margin || '8mm',
+      fontScale: saved.fontScale || '100',
+      showLogo: saved.showLogo !== false,
+    };
+  } catch (_) {
+    return { pageSize: 'A4', orientation: 'portrait', margin: '8mm', fontScale: '100', showLogo: true };
+  }
+}
+
+function savePrintSettings(cfg) {
+  localStorage.setItem('mandicrm_print_settings', JSON.stringify(cfg));
+}
+
+function applyPrintSettingsAndPrint(cfg, wrapSelector = '.mandi-bill-wrap') {
+  let styleEl = document.getElementById('dynamicPrintStyle');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'dynamicPrintStyle';
+    document.head.appendChild(styleEl);
+  }
+  const sizeCss = cfg.pageSize === '80mm' || cfg.pageSize === '58mm'
+    ? `${cfg.pageSize} auto`
+    : `${cfg.pageSize} ${cfg.orientation}`;
+  const scaleFactor = Number(cfg.fontScale || 100) / 100;
+
+  styleEl.textContent = `
+    @media print {
+      @page { size: ${sizeCss}; margin: ${cfg.margin}; }
+      .mandi-bill { font-size: ${Math.round(13 * scaleFactor)}px !important; }
+      .mandi-bill-logo-wrap { display: ${cfg.showLogo ? 'flex' : 'none'} !important; }
+    }
+  `;
+
+  // Ensure one bill per page for all selected bills except the last selected one
+  const wraps = Array.from(document.querySelectorAll(wrapSelector));
+  wraps.forEach(w => w.classList.remove('page-break'));
+  const visibleWraps = wraps.filter(w => !w.classList.contains('print-skip'));
+  for (let i = 0; i < visibleWraps.length - 1; i++) {
+    visibleWraps[i].classList.add('page-break');
+  }
+
+  window.print();
+}
+
+function renderPrinterSettingsBar(cfg) {
+  return `
+    <div class="card no-print" style="padding:12px 16px;margin-bottom:14px;background:#f8fafc;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div style="font-size:12.5px;font-weight:700;color:#334155;">Printer &amp; Page Settings (1 Bill Per Page)</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
+            Page Size:
+            <select id="psPageSize" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="A4" ${cfg.pageSize === 'A4' ? 'selected' : ''}>A4</option>
+              <option value="A5" ${cfg.pageSize === 'A5' ? 'selected' : ''}>A5 (Half Page)</option>
+              <option value="Letter" ${cfg.pageSize === 'Letter' ? 'selected' : ''}>Letter</option>
+              <option value="Legal" ${cfg.pageSize === 'Legal' ? 'selected' : ''}>Legal</option>
+              <option value="80mm" ${cfg.pageSize === '80mm' ? 'selected' : ''}>Thermal 80mm</option>
+              <option value="58mm" ${cfg.pageSize === '58mm' ? 'selected' : ''}>Thermal 58mm</option>
+            </select>
+          </label>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
+            Orientation:
+            <select id="psOrientation" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="portrait" ${cfg.orientation === 'portrait' ? 'selected' : ''}>Portrait</option>
+              <option value="landscape" ${cfg.orientation === 'landscape' ? 'selected' : ''}>Landscape</option>
+            </select>
+          </label>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
+            Margins:
+            <select id="psMargin" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="12mm" ${cfg.margin === '12mm' ? 'selected' : ''}>Normal (12mm)</option>
+              <option value="8mm" ${cfg.margin === '8mm' ? 'selected' : ''}>Medium (8mm)</option>
+              <option value="4mm" ${cfg.margin === '4mm' ? 'selected' : ''}>Narrow (4mm)</option>
+              <option value="0mm" ${cfg.margin === '0mm' ? 'selected' : ''}>None (0mm)</option>
+            </select>
+          </label>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
+            Text Size:
+            <select id="psFontScale" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="100" ${cfg.fontScale === '100' ? 'selected' : ''}>Normal (100%)</option>
+              <option value="90" ${cfg.fontScale === '90' ? 'selected' : ''}>Compact (90%)</option>
+              <option value="82" ${cfg.fontScale === '82' ? 'selected' : ''}>Small (82%)</option>
+            </select>
+          </label>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="psShowLogo" ${cfg.showLogo ? 'checked' : ''} style="width:auto;">
+            Show Logo
+          </label>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindPrinterSettingsEvents(cfg) {
+  const upd = () => {
+    cfg.pageSize = document.getElementById('psPageSize').value;
+    cfg.orientation = document.getElementById('psOrientation').value;
+    cfg.margin = document.getElementById('psMargin').value;
+    cfg.fontScale = document.getElementById('psFontScale').value;
+    cfg.showLogo = document.getElementById('psShowLogo').checked;
+    savePrintSettings(cfg);
+  };
+  ['psPageSize', 'psOrientation', 'psMargin', 'psFontScale', 'psShowLogo'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', upd);
+  });
+}
+
+export async function renderReports(container, { firm }) {
+  let activeTab = 'farmer-day';
+  let selDate = todayISO();
+  let fromDate = todayISO().slice(0, 8) + '01';
+  let toDate = todayISO();
+  let selFarmerId = '';
+  let selBuyerId = '';
+
+  const [{ farmers }, { buyers }] = await Promise.all([
+    api.get('/api/farmers'),
+    api.get('/api/buyers'),
+  ]);
+
+  async function render() {
+    container.innerHTML = `
+      <div class="tabs no-print">
+        <button class="tab-btn ${activeTab === 'farmer-day' ? 'active' : ''}" data-tab="farmer-day">Farmer Day Receipts</button>
+        <button class="tab-btn ${activeTab === 'buyer-day' ? 'active' : ''}" data-tab="buyer-day">Buyer Day Receipts</button>
+        <button class="tab-btn ${activeTab === 'txn-list' ? 'active' : ''}" data-tab="txn-list">Total Transaction Receipts</button>
+        <button class="tab-btn ${activeTab === 'farmer-cum' ? 'active' : ''}" data-tab="farmer-cum">Farmer Cumulative Net Purchase</button>
+        <button class="tab-btn ${activeTab === 'buyer-cum' ? 'active' : ''}" data-tab="buyer-cum">Buyer Cumulative Sales</button>
+        <button class="tab-btn ${activeTab === 'veg-sum' ? 'active' : ''}" data-tab="veg-sum">Vegetable-wise Summary</button>
+      </div>
+      <div id="repBody"></div>
+    `;
+    container.querySelectorAll('.tab-btn').forEach(b => {
+      b.onclick = () => { activeTab = b.dataset.tab; render(); };
+    });
+
+    const body = document.getElementById('repBody');
+    if (activeTab === 'farmer-day') await renderFarmerDay(body);
+    else if (activeTab === 'buyer-day') await renderBuyerDay(body);
+    else if (activeTab === 'txn-list') await renderTxnReceipts(body);
+    else if (activeTab === 'farmer-cum') await renderFarmerCumulative(body);
+    else if (activeTab === 'buyer-cum') await renderBuyerCumulative(body);
+    else if (activeTab === 'veg-sum') await renderVegSummary(body);
+  }
+
+  async function renderFarmerDay(body) {
+    const qs = new URLSearchParams({ date: selDate, farmerId: selFarmerId }).toString();
+    const { receipts } = await api.get(`/api/reports/farmer-day?${qs}`);
+    const cfg = getPrintSettings();
+
+    body.innerHTML = `
+      <div class="card no-print">
+        <div class="form-grid">
+          <div class="form-group"><label>Date</label><input type="date" id="fdDate" value="${selDate}"></div>
+          <div class="form-group"><label>Farmer (Optional)</label>
+            <select id="fdFarmer">
+              <option value="">All Farmers</option>
+              ${farmers.map(f => `<option value="${f.id}" ${selFarmerId === String(f.id) ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end;gap:8px;">
+            <button class="btn btn-primary" id="fdLoad">Generate</button>
+            <button class="btn btn-success" id="fdPrintBtn">Print Selected</button>
+          </div>
+        </div>
+      </div>
+
+      ${renderPrinterSettingsBar(cfg)}
+
+      ${receipts.length === 0 ? `<div class="card"><p style="color:#64748b;">No farmer sales found for ${fmtDate(selDate)}.</p></div>` : `
+        <div class="card no-print" style="padding:12px 16px;margin-bottom:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+            <strong style="font-size:13px;">Select Farmers to Print (<span id="fdSelCount">${receipts.length}</span> of ${receipts.length})</strong>
+            <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+              <input type="checkbox" id="fdSelectAll" checked style="width:auto;"> Select / Deselect All
+            </label>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${receipts.map((r, idx) => `
+              <label style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;padding:5px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;">
+                <input type="checkbox" class="fd-party-cb" data-idx="${idx}" checked style="width:auto;">
+                <span>${esc(r.farmer_name)}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+        <div id="fdReceiptsList">
+          ${receipts.map((r, idx) => `
+            <div class="mandi-bill-wrap" data-idx="${idx}">
+              <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;">
+                <button class="btn btn-success btn-xs fd-wa-btn" data-idx="${idx}">💬 WhatsApp Patti</button>
+                <button class="btn btn-secondary btn-xs fd-th-btn" data-idx="${idx}">🖨 Thermal (80mm)</button>
+              </div>
+              ${renderMandiFarmerReceiptHtml(firm, r)}
+            </div>
+          `).join('')}
+        </div>
+      `}
+    `;
+
+    bindPrinterSettingsEvents(cfg);
+
+    document.getElementById('fdLoad').onclick = () => {
+      selDate = document.getElementById('fdDate').value;
+      selFarmerId = document.getElementById('fdFarmer').value;
+      renderFarmerDay(body);
+    };
+
+    const cbs = Array.from(body.querySelectorAll('.fd-party-cb'));
+    const selAll = document.getElementById('fdSelectAll');
+    const countEl = document.getElementById('fdSelCount');
+
+    function syncFarmerSelection() {
+      let count = 0;
+      cbs.forEach(cb => {
+        const wrap = body.querySelector(`.mandi-bill-wrap[data-idx="${cb.dataset.idx}"]`);
+        if (wrap) wrap.classList.toggle('print-skip', !cb.checked);
+        if (cb.checked) count++;
+      });
+      if (countEl) countEl.textContent = count;
+      if (selAll) selAll.checked = count === cbs.length && cbs.length > 0;
+    }
+
+    cbs.forEach(cb => cb.addEventListener('change', syncFarmerSelection));
+    if (selAll) {
+      selAll.addEventListener('change', () => {
+        cbs.forEach(cb => { cb.checked = selAll.checked; });
+        syncFarmerSelection();
+      });
+    }
+
+    document.getElementById('fdPrintBtn').onclick = () => {
+      const anyChecked = cbs.some(cb => cb.checked);
+      if (receipts.length === 0 || !anyChecked) {
+        return toast('Please select at least one Farmer receipt to print.', 'error');
+      }
+      applyPrintSettingsAndPrint(cfg, '#fdReceiptsList .mandi-bill-wrap');
+    };
+
+    body.querySelectorAll('.fd-wa-btn').forEach(btn => {
+      btn.onclick = () => {
+        const r = receipts[Number(btn.dataset.idx)];
+        if (r) shareOnWhatsApp(r.farmer_mobile, buildFarmerWhatsAppText(firm, r));
+      };
+    });
+    body.querySelectorAll('.fd-th-btn').forEach(btn => {
+      btn.onclick = () => {
+        const r = receipts[Number(btn.dataset.idx)];
+        if (r) printThermalReceipt(renderThermalFarmerReceiptHtml(firm, r));
+      };
+    });
+  }
+
+  async function renderBuyerDay(body) {
+    const qs = new URLSearchParams({ date: selDate, buyerId: selBuyerId }).toString();
+    const { receipts } = await api.get(`/api/reports/buyer-day?${qs}`);
+    const cfg = getPrintSettings();
+
+    body.innerHTML = `
+      <div class="card no-print">
+        <div class="form-grid">
+          <div class="form-group"><label>Date</label><input type="date" id="bdDate" value="${selDate}"></div>
+          <div class="form-group"><label>Buyer (Optional)</label>
+            <select id="bdBuyer">
+              <option value="">All Buyers</option>
+              ${buyers.map(b => `<option value="${b.id}" ${selBuyerId === String(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end;gap:8px;">
+            <button class="btn btn-primary" id="bdLoad">Generate</button>
+            <button class="btn btn-success" id="bdPrintBtn">Print Selected</button>
+          </div>
+        </div>
+      </div>
+
+      ${renderPrinterSettingsBar(cfg)}
+
+      ${receipts.length === 0 ? `<div class="card"><p style="color:#64748b;">No buyer bills found for ${fmtDate(selDate)}.</p></div>` : `
+        <div class="card no-print" style="padding:12px 16px;margin-bottom:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+            <strong style="font-size:13px;">Select Buyers to Print (<span id="bdSelCount">${receipts.length}</span> of ${receipts.length})</strong>
+            <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+              <input type="checkbox" id="bdSelectAll" checked style="width:auto;"> Select / Deselect All
+            </label>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${receipts.map((r, idx) => `
+              <label style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;padding:5px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;">
+                <input type="checkbox" class="bd-party-cb" data-idx="${idx}" checked style="width:auto;">
+                <span>${esc(r.buyer_name)}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+        <div id="bdReceiptsList">
+          ${receipts.map((r, idx) => `
+            <div class="mandi-bill-wrap" data-idx="${idx}">
+              <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;">
+                <button class="btn btn-success btn-xs bd-wa-btn" data-idx="${idx}">💬 WhatsApp Bill</button>
+                <button class="btn btn-secondary btn-xs bd-th-btn" data-idx="${idx}">🖨 Thermal (80mm)</button>
+              </div>
+              ${renderMandiBuyerReceiptHtml(firm, r)}
+            </div>
+          `).join('')}
+        </div>
+      `}
+    `;
+
+    bindPrinterSettingsEvents(cfg);
+
+    document.getElementById('bdLoad').onclick = () => {
+      selDate = document.getElementById('bdDate').value;
+      selBuyerId = document.getElementById('bdBuyer').value;
+      renderBuyerDay(body);
+    };
+
+    const cbs = Array.from(body.querySelectorAll('.bd-party-cb'));
+    const selAll = document.getElementById('bdSelectAll');
+    const countEl = document.getElementById('bdSelCount');
+
+    function syncBuyerSelection() {
+      let count = 0;
+      cbs.forEach(cb => {
+        const wrap = body.querySelector(`.mandi-bill-wrap[data-idx="${cb.dataset.idx}"]`);
+        if (wrap) wrap.classList.toggle('print-skip', !cb.checked);
+        if (cb.checked) count++;
+      });
+      if (countEl) countEl.textContent = count;
+      if (selAll) selAll.checked = count === cbs.length && cbs.length > 0;
+    }
+
+    cbs.forEach(cb => cb.addEventListener('change', syncBuyerSelection));
+    if (selAll) {
+      selAll.addEventListener('change', () => {
+        cbs.forEach(cb => { cb.checked = selAll.checked; });
+        syncBuyerSelection();
+      });
+    }
+
+    document.getElementById('bdPrintBtn').onclick = () => {
+      const anyChecked = cbs.some(cb => cb.checked);
+      if (receipts.length === 0 || !anyChecked) {
+        return toast('Please select at least one Buyer receipt to print.', 'error');
+      }
+      applyPrintSettingsAndPrint(cfg, '#bdReceiptsList .mandi-bill-wrap');
+    };
+
+    body.querySelectorAll('.bd-wa-btn').forEach(btn => {
+      btn.onclick = () => {
+        const r = receipts[Number(btn.dataset.idx)];
+        if (r) shareOnWhatsApp(r.buyer_mobile, buildBuyerWhatsAppText(firm, r));
+      };
+    });
+    body.querySelectorAll('.bd-th-btn').forEach(btn => {
+      btn.onclick = () => {
+        const r = receipts[Number(btn.dataset.idx)];
+        if (r) printThermalReceipt(renderThermalBuyerReceiptHtml(firm, r));
+      };
+    });
+  }
+
+  async function renderTxnReceipts(body) {
+    const qs = new URLSearchParams({ fromDate, toDate }).toString();
+    const { transactions } = await api.get(`/api/transactions?${qs}`);
+    const sums = transactions.reduce((a, t) => {
+      a.gross += t.gross_amount;
+      a.comm += t.total_commission;
+      a.grand += t.grand_total;
+      a.hamali += t.total_hamali;
+      a.trans += t.total_transport;
+      a.net += t.net_farmer_payable;
+      return a;
+    }, { gross: 0, comm: 0, grand: 0, hamali: 0, trans: 0, net: 0 });
+
+    body.innerHTML = `
+      <div class="card no-print">
+        <div class="form-grid">
+          <div class="form-group"><label>From Date</label><input type="date" id="trFrom" value="${fromDate}"></div>
+          <div class="form-group"><label>To Date</label><input type="date" id="trTo" value="${toDate}"></div>
+          <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end;gap:8px;">
+            <button class="btn btn-primary" id="trLoad">Load Report</button>
+            <button class="btn btn-secondary" onclick="window.print()">Print</button>
+          </div>
+        </div>
+      </div>
+      <div class="receipt-sheet">
+        <div class="receipt-header">
+          <h2>${esc(firm?.firm_name || 'Total Transaction Receipts')}</h2>
+          <div>Transactions Summary: ${fmtDate(fromDate)} to ${fmtDate(toDate)}</div>
+        </div>
+        <table class="data-table">
+          <thead><tr><th>Txn ID</th><th>Date</th><th>Buyer</th><th class="num">Gross</th><th class="num">Commission</th><th class="num">Buyer Total</th><th class="num">Hamali</th><th class="num">Transport</th><th class="num">Net Farmer Payable</th></tr></thead>
+          <tbody>
+            ${transactions.map(t => `
+              <tr>
+                <td><strong>${esc(t.txn_no)}</strong></td>
+                <td>${fmtDate(t.txn_date)}</td>
+                <td>${esc(t.buyer_name)}</td>
+                <td class="num">${fmtINR(t.gross_amount)}</td>
+                <td class="num">${fmtINR(t.total_commission)}</td>
+                <td class="num">${fmtINR(t.grand_total)}</td>
+                <td class="num">${fmtINR(t.total_hamali)}</td>
+                <td class="num">${fmtINR(t.total_transport)}</td>
+                <td class="num"><strong>${fmtINR(t.net_farmer_payable)}</strong></td>
+              </tr>
+            `).join('')}
+            <tr style="background:#f8fafc;font-weight:700;">
+              <td colspan="3">TOTAL (${transactions.length} Transactions)</td>
+              <td class="num">${fmtINR(sums.gross)}</td>
+              <td class="num">${fmtINR(sums.comm)}</td>
+              <td class="num">${fmtINR(sums.grand)}</td>
+              <td class="num">${fmtINR(sums.hamali)}</td>
+              <td class="num">${fmtINR(sums.trans)}</td>
+              <td class="num">${fmtINR(sums.net)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1 of 1</span></div>
+      </div>
+    `;
+    document.getElementById('trLoad').onclick = () => {
+      fromDate = document.getElementById('trFrom').value;
+      toDate = document.getElementById('trTo').value;
+      renderTxnReceipts(body);
+    };
+  }
+
+  async function renderFarmerCumulative(body) {
+    const qs = new URLSearchParams({ fromDate, toDate }).toString();
+    const { rows } = await api.get(`/api/reports/farmer-cumulative?${qs}`);
+    const sums = rows.reduce((a, r) => {
+      a.bags += r.total_bags;
+      a.gross += r.gross_sales;
+      a.ham += r.total_hamali;
+      a.tr += r.total_transport;
+      a.net += r.net_payable;
+      a.adv += r.advances;
+      a.paid += r.payments_paid;
+      a.bal += r.period_balance;
+      return a;
+    }, { bags: 0, gross: 0, ham: 0, tr: 0, net: 0, adv: 0, paid: 0, bal: 0 });
+
+    body.innerHTML = `
+      <div class="card no-print">
+        <div class="form-grid">
+          <div class="form-group"><label>From Date</label><input type="date" id="fcFrom" value="${fromDate}"></div>
+          <div class="form-group"><label>To Date</label><input type="date" id="fcTo" value="${toDate}"></div>
+          <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end;gap:8px;">
+            <button class="btn btn-primary" id="fcLoad">Generate</button>
+            <button class="btn btn-secondary" onclick="window.print()">Print</button>
+          </div>
+        </div>
+      </div>
+      <div class="receipt-sheet">
+        <div class="receipt-header">
+          <h2>${esc(firm?.firm_name || 'Farmer Cumulative Net Purchase Value')}</h2>
+          <div>Farmer-wise Cumulative Net Payable Report (${fmtDate(fromDate)} to ${fmtDate(toDate)})</div>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr><th>Farmer Name</th><th>Mobile</th><th class="num">Bags</th><th class="num">Gross Sale</th><th class="num">Hamali</th><th class="num">Transport</th><th class="num">Net Purchase Value</th><th class="num">Advances</th><th class="num">Paid</th><th class="num">Period Net Balance</th></tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td><strong>${esc(r.farmer_name)}</strong></td>
+                <td>${esc(r.mobile_no || '—')}</td>
+                <td class="num">${r.total_bags}</td>
+                <td class="num">${fmtINR(r.gross_sales)}</td>
+                <td class="num">${fmtINR(r.total_hamali)}</td>
+                <td class="num">${fmtINR(r.total_transport)}</td>
+                <td class="num"><strong>${fmtINR(r.net_payable)}</strong></td>
+                <td class="num">${fmtINR(r.advances)}</td>
+                <td class="num">${fmtINR(r.payments_paid)}</td>
+                <td class="num"><strong>${fmtINR(r.period_balance)}</strong></td>
+              </tr>
+            `).join('')}
+            <tr style="background:#f8fafc;font-weight:700;">
+              <td colspan="2">TOTAL</td>
+              <td class="num">${sums.bags}</td>
+              <td class="num">${fmtINR(sums.gross)}</td>
+              <td class="num">${fmtINR(sums.ham)}</td>
+              <td class="num">${fmtINR(sums.tr)}</td>
+              <td class="num">${fmtINR(sums.net)}</td>
+              <td class="num">${fmtINR(sums.adv)}</td>
+              <td class="num">${fmtINR(sums.paid)}</td>
+              <td class="num">${fmtINR(sums.bal)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1 of 1</span></div>
+      </div>
+    `;
+    document.getElementById('fcLoad').onclick = () => {
+      fromDate = document.getElementById('fcFrom').value;
+      toDate = document.getElementById('fcTo').value;
+      renderFarmerCumulative(body);
+    };
+  }
+
+  async function renderBuyerCumulative(body) {
+    const qs = new URLSearchParams({ fromDate, toDate }).toString();
+    const { rows } = await api.get(`/api/reports/buyer-cumulative?${qs}`);
+    const sums = rows.reduce((a, r) => {
+      a.bags += r.total_bags;
+      a.woc += r.sale_without_comm;
+      a.comm += r.commission_amount;
+      a.wc += r.sale_with_comm;
+      a.rec += r.amount_received;
+      a.bal += r.period_balance;
+      return a;
+    }, { bags: 0, woc: 0, comm: 0, wc: 0, rec: 0, bal: 0 });
+
+    body.innerHTML = `
+      <div class="card no-print">
+        <div class="form-grid">
+          <div class="form-group"><label>From Date</label><input type="date" id="bcFrom" value="${fromDate}"></div>
+          <div class="form-group"><label>To Date</label><input type="date" id="bcTo" value="${toDate}"></div>
+          <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end;gap:8px;">
+            <button class="btn btn-primary" id="bcLoad">Generate</button>
+            <button class="btn btn-secondary" onclick="window.print()">Print</button>
+          </div>
+        </div>
+      </div>
+      <div class="receipt-sheet">
+        <div class="receipt-header">
+          <h2>${esc(firm?.firm_name || 'Buyer Cumulative Sales Value')}</h2>
+          <div>Buyer-wise Cumulative Sales Report (${fmtDate(fromDate)} to ${fmtDate(toDate)})</div>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr><th>Buyer Name</th><th>Mobile</th><th class="num">Bags</th><th class="num">Sale (w/o Comm)</th><th class="num">Commission</th><th class="num">Sale (With Comm)</th><th class="num">Amount Received</th><th class="num">Period Net Balance</th></tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td><strong>${esc(r.buyer_name)}</strong></td>
+                <td>${esc(r.mobile_no || '—')}</td>
+                <td class="num">${r.total_bags}</td>
+                <td class="num">${fmtINR(r.sale_without_comm)}</td>
+                <td class="num">${fmtINR(r.commission_amount)}</td>
+                <td class="num"><strong>${fmtINR(r.sale_with_comm)}</strong></td>
+                <td class="num">${fmtINR(r.amount_received)}</td>
+                <td class="num"><strong>${fmtINR(r.period_balance)}</strong></td>
+              </tr>
+            `).join('')}
+            <tr style="background:#f8fafc;font-weight:700;">
+              <td colspan="2">TOTAL</td>
+              <td class="num">${sums.bags}</td>
+              <td class="num">${fmtINR(sums.woc)}</td>
+              <td class="num">${fmtINR(sums.comm)}</td>
+              <td class="num">${fmtINR(sums.wc)}</td>
+              <td class="num">${fmtINR(sums.rec)}</td>
+              <td class="num">${fmtINR(sums.bal)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1 of 1</span></div>
+      </div>
+    `;
+    document.getElementById('bcLoad').onclick = () => {
+      fromDate = document.getElementById('bcFrom').value;
+      toDate = document.getElementById('bcTo').value;
+      renderBuyerCumulative(body);
+    };
+  }
+
+  async function renderVegSummary(body) {
+    const qs = new URLSearchParams({ fromDate, toDate }).toString();
+    const { rows } = await api.get(`/api/reports/vegetable-summary?${qs}`);
+
+    body.innerHTML = `
+      <div class="card no-print">
+        <div class="form-grid">
+          <div class="form-group"><label>From Date</label><input type="date" id="vsFrom" value="${fromDate}"></div>
+          <div class="form-group"><label>To Date</label><input type="date" id="vsTo" value="${toDate}"></div>
+          <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end;gap:8px;">
+            <button class="btn btn-primary" id="vsLoad">Generate</button>
+            <button class="btn btn-secondary" onclick="window.print()">Print</button>
+          </div>
+        </div>
+      </div>
+      <div class="receipt-sheet">
+        <div class="receipt-header">
+          <h2>${esc(firm?.firm_name || 'Vegetable-wise Sales Summary')}</h2>
+          <div>Period: ${fmtDate(fromDate)} to ${fmtDate(toDate)}</div>
+        </div>
+        <table class="data-table">
+          <thead><tr><th>Vegetable</th><th>Unit</th><th class="num">Lots</th><th class="num">Total Bags</th><th class="num">Total Qty</th><th class="num">Gross Sales</th><th class="num">Commission</th><th class="num">Hamali</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td><strong>${esc(r.vegetable_name)}</strong></td>
+                <td>${esc(r.unit)}</td>
+                <td class="num">${r.lot_count}</td>
+                <td class="num">${r.total_bags}</td>
+                <td class="num">${r.total_qty}</td>
+                <td class="num"><strong>${fmtINR(r.gross_amount)}</strong></td>
+                <td class="num">${fmtINR(r.commission_amount)}</td>
+                <td class="num">${fmtINR(r.hamali_amount)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1 of 1</span></div>
+      </div>
+    `;
+    document.getElementById('vsLoad').onclick = () => {
+      fromDate = document.getElementById('vsFrom').value;
+      toDate = document.getElementById('vsTo').value;
+      renderVegSummary(body);
+    };
+  }
+
+  await render();
+}

@@ -1,0 +1,10 @@
+{
+  "name": "vegetable-commission-crm",
+  "version": "2.0.0",
+  "description": "MandiCRM V2 - Wholesale Vegetable Commission Agent CRM, Aawak/Sawal Stock & Billing",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  }
+}

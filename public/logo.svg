@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="leafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="100%" stop-color="#16a34a"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="26" fill="url(#bgGrad)"/>
+  <!-- Fresh Leafy Greens -->
+  <path d="M56 32 C42 18, 26 28, 34 46 C42 42, 50 40, 56 32 Z" fill="url(#leafGrad)"/>
+  <path d="M62 28 C72 14, 92 22, 84 44 C75 39, 68 36, 62 28 Z" fill="#86efac"/>
+  <!-- Carrot -->
+  <path d="M72 34 L86 58 L62 60 Z" fill="#fb923c" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Tomato -->
+  <circle cx="46" cy="52" r="15" fill="#ef4444" stroke="#b91c1c" stroke-width="2"/>
+  <path d="M42 37 Q46 42 50 37" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/>
+  <!-- Cabbage / Brinjal accent -->
+  <circle cx="72" cy="54" r="12" fill="#a855f7" stroke="#7e22ce" stroke-width="2"/>
+  <!-- Woven Mandi Basket -->
+  <path d="M24 60 L96 60 L87 92 C85 96, 81 98, 76 98 L44 98 C39 98, 35 96, 33 92 Z" fill="#fef3c7" stroke="#d97706" stroke-width="3" stroke-linejoin="round"/>
+  <line x1="22" y1="60" x2="98" y2="60" stroke="#b45309" stroke-width="5" stroke-linecap="round"/>
+  <line x1="38" y1="68" x2="82" y2="68" stroke="#f59e0b" stroke-width="2"/>
+  <line x1="40" y1="78" x2="80" y2="78" stroke="#f59e0b" stroke-width="2"/>
+  <line x1="43" y1="88" x2="77" y2="88" stroke="#f59e0b" stroke-width="2"/>
+</svg>

@@ -92,10 +92,30 @@ function getAawakById(db, aawakId) {
   if (!header) return null;
   const items = db.prepare(`
     SELECT ai.*, f.name AS farmer_name, f.mobile_no AS farmer_mobile,
-           v.name AS vegetable_name, v.unit AS vegetable_unit, v.rate_divisor
+           v.name AS vegetable_name, v.unit AS vegetable_unit, v.rate_divisor,
+           ROUND(COALESCE(sold.sold_bags, 0), 2) AS sold_bags,
+           ROUND(COALESCE(adj.adj_bags, 0), 2) AS adjusted_bags,
+           ROUND(ai.bags - COALESCE(sold.sold_bags, 0) - COALESCE(adj.adj_bags, 0), 2) AS pending_bags
     FROM aawak_items ai
     JOIN farmers f ON f.id = ai.farmer_id
     JOIN vegetables v ON v.id = ai.vegetable_id
+    LEFT JOIN (
+      SELECT aawak_item_id, SUM(bags) AS sold_bags FROM (
+        SELECT aawak_item_id, bags FROM transaction_aawak_allocations
+        UNION ALL
+        SELECT ti.aawak_item_id, ti.bags
+        FROM transaction_items ti
+        WHERE ti.aawak_item_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM transaction_aawak_allocations taa WHERE taa.transaction_item_id = ti.id)
+      )
+      GROUP BY aawak_item_id
+    ) sold ON sold.aawak_item_id = ai.id
+    LEFT JOIN (
+      SELECT aawak_item_id, SUM(bags) AS adj_bags
+      FROM stock_adjustments
+      WHERE aawak_item_id IS NOT NULL
+      GROUP BY aawak_item_id
+    ) adj ON adj.aawak_item_id = ai.id
     WHERE ai.aawak_id = ?
     ORDER BY ai.sl_no ASC
   `).all(aawakId);
@@ -165,9 +185,14 @@ function getPendingStock(db, { farmerId = '', search = '' } = {}) {
     JOIN farmers f ON f.id = ai.farmer_id
     JOIN vegetables v ON v.id = ai.vegetable_id
     LEFT JOIN (
-      SELECT aawak_item_id, SUM(bags) AS sold_bags
-      FROM transaction_items
-      WHERE aawak_item_id IS NOT NULL
+      SELECT aawak_item_id, SUM(bags) AS sold_bags FROM (
+        SELECT aawak_item_id, bags FROM transaction_aawak_allocations
+        UNION ALL
+        SELECT ti.aawak_item_id, ti.bags
+        FROM transaction_items ti
+        WHERE ti.aawak_item_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM transaction_aawak_allocations taa WHERE taa.transaction_item_id = ti.id)
+      )
       GROUP BY aawak_item_id
     ) sold ON sold.aawak_item_id = ai.id
     LEFT JOIN (

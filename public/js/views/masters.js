@@ -1,17 +1,21 @@
 import { api, fmtINR, esc, toast, showModal } from '../api.js';
 
-export async function renderMasters(container, { user }) {
+export async function renderMasters(container, { user, firm }) {
   let activeTab = 'farmers';
+  const mobileSyncEnabled = Boolean(firm?.mobile_sync_enabled);
 
   async function render() {
     container.innerHTML = `
-      <div class="tabs">
-        <button class="tab-btn ${activeTab === 'farmers' ? 'active' : ''}" data-tab="farmers">Farmers Master</button>
-        <button class="tab-btn ${activeTab === 'buyers' ? 'active' : ''}" data-tab="buyers">Buyers Master</button>
-        <button class="tab-btn ${activeTab === 'vegetables' ? 'active' : ''}" data-tab="vegetables">Vegetables (Item Master)</button>
-        <button class="tab-btn ${activeTab === 'hamali' ? 'active' : ''}" data-tab="hamali">Hamali Charges Master</button>
-        <button class="tab-btn ${activeTab === 'transporters' ? 'active' : ''}" data-tab="transporters">Transporters (Drivers)</button>
-        ${user.role === 'admin' ? `<button class="tab-btn ${activeTab === 'users' ? 'active' : ''}" data-tab="users">Users Management</button>` : ''}
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+        <div class="tabs" style="margin-bottom:0;flex:1;">
+          <button class="tab-btn ${activeTab === 'farmers' ? 'active' : ''}" data-tab="farmers">Farmers Master</button>
+          <button class="tab-btn ${activeTab === 'buyers' ? 'active' : ''}" data-tab="buyers">Buyers Master</button>
+          <button class="tab-btn ${activeTab === 'vegetables' ? 'active' : ''}" data-tab="vegetables">Vegetables (Item Master)</button>
+          <button class="tab-btn ${activeTab === 'hamali' ? 'active' : ''}" data-tab="hamali">Hamali Charges Master</button>
+          <button class="tab-btn ${activeTab === 'transporters' ? 'active' : ''}" data-tab="transporters">Transporters (Drivers)</button>
+          ${user.role === 'admin' ? `<button class="tab-btn ${activeTab === 'users' ? 'active' : ''}" data-tab="users">Users Management</button>` : ''}
+        </div>
+        ${mobileSyncEnabled ? `<a href="/api/mobile/export-bundle?download=1" class="btn btn-success btn-sm" title="Export all Masters & Stock for Android Mobile App first login">📱 Export Mobile Setup (.json)</a>` : ''}
       </div>
       <div id="masterTabBody"></div>
     `;

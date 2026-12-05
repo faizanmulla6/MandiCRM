@@ -103,22 +103,31 @@ function parseQtyExpression(raw) {
     const q = round2(raw);
     return { qty: Number.isFinite(q) ? q : 0, qtyExpr: '' };
   }
-  const s = String(raw || '').trim();
+  const s = String(raw || '').trim().replace(/×/g, '*').replace(/\s+/g, '');
   if (!s) return { qty: 0, qtyExpr: '' };
-  if (s.includes('+')) {
-    const parts = s.split('+').map(p => p.trim()).filter(Boolean);
-    if (parts.length === 0) return { qty: 0, qtyExpr: '' };
+  const hasOp = s.includes('+') || s.includes('*');
+  if (hasOp) {
+    const addParts = s.split('+').filter(Boolean);
+    if (addParts.length === 0) return { qty: 0, qtyExpr: '' };
     let sum = 0;
-    const cleanParts = [];
-    for (const p of parts) {
-      const n = Number(p);
-      if (!Number.isFinite(n) || n < 0) return { qty: 0, qtyExpr: '' };
-      sum += n;
-      cleanParts.push(String(n));
+    const cleanAddParts = [];
+    for (const part of addParts) {
+      const mulParts = part.split('*').filter(Boolean);
+      if (mulParts.length === 0) return { qty: 0, qtyExpr: '' };
+      let prod = 1;
+      const cleanMul = [];
+      for (const m of mulParts) {
+        const n = Number(m);
+        if (!Number.isFinite(n) || n < 0) return { qty: 0, qtyExpr: '' };
+        prod *= n;
+        cleanMul.push(String(n));
+      }
+      sum += prod;
+      cleanAddParts.push(cleanMul.join('*'));
     }
     return {
       qty: round2(sum),
-      qtyExpr: cleanParts.length > 1 ? cleanParts.join('+') : '',
+      qtyExpr: cleanAddParts.join('+'),
     };
   }
   const n = Number(s);

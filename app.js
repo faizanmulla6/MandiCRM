@@ -178,6 +178,11 @@ function createServerApp(dbPath = null) {
     res.json({ ok: true });
   });
 
+  app.post('/api/auth/keepalive', requireAuth, (req, res) => {
+    setSessionCookie(res, req.user);
+    res.json({ ok: true });
+  });
+
   app.post('/api/auth/change-password', requireAuth, (req, res) => {
     const { current_password, new_password } = req.body;
     if (!current_password || !new_password) {
@@ -787,7 +792,7 @@ function createServerApp(dbPath = null) {
 
   app.put('/api/transactions/:id', requirePerm('txn_edit'), (req, res) => {
     try {
-      const txn = txnService.updateTransaction(db, Number(req.params.id), req.body);
+      const txn = txnService.updateTransaction(db, Number(req.params.id), req.body, req.user.id);
       res.json({ transaction: txn });
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -799,6 +804,7 @@ function createServerApp(dbPath = null) {
     const existing = db.prepare('SELECT id, txn_no FROM transactions WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Transaction not found.' });
     db.prepare("DELETE FROM buyer_payments WHERE reference_no = ? AND notes = 'Auto-received (Cash Business)'").run(existing.txn_no);
+    db.prepare("DELETE FROM farmer_payments WHERE reference_no = ? AND notes = 'Advance at Transaction Entry'").run(existing.txn_no);
     db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
     res.json({ ok: true });
   });
@@ -1494,14 +1500,38 @@ function createServerApp(dbPath = null) {
   });
 
   app.put('/api/settings/firm', requireAdmin, (req, res) => {
-    const { firm_name, proprietor_name, mobile_no, address, gst_or_license_no, logo_data, default_commission_pct, whatsapp_footer } = req.body;
-    const comm = default_commission_pct !== undefined && default_commission_pct !== '' ? Number(default_commission_pct) : 8.0;
+    const {
+      firm_name, proprietor_name, mobile_no, address, gst_or_license_no, logo_data,
+      default_commission_pct, whatsapp_footer, lan_sync_pin,
+      print_page_size, print_orientation, print_margin, print_font_scale, print_show_logo, default_printer_name,
+      print_custom_width_mm, print_custom_height_mm,
+    } = req.body;
+    const comm = default_commission_pct !== undefined && default_commission_pct !== '' ? Math.max(0, Number(default_commission_pct)) : 8.0;
+    const validPageSizes = ['A4', 'A5', 'A6', 'A7', '4x6', '5x7', '80mm', '57mm', 'custom'];
+    const pSize = validPageSizes.includes(String(print_page_size || '')) ? String(print_page_size) : null;
+    const pOrient = ['portrait', 'landscape'].includes(String(print_orientation || '')) ? String(print_orientation) : null;
+    const pMargin = print_margin !== undefined && String(print_margin).trim() ? String(print_margin).trim() : null;
+    const pScale = print_font_scale !== undefined && print_font_scale !== '' ? Math.min(150, Math.max(60, Number(print_font_scale) || 100)) : null;
+    const pShowLogo = print_show_logo !== undefined ? (print_show_logo ? 1 : 0) : null;
+    const pPrinter = default_printer_name !== undefined ? String(default_printer_name || '').trim() : null;
+    const pCustomW = print_custom_width_mm !== undefined && Number(print_custom_width_mm) > 0 ? Number(print_custom_width_mm) : null;
+    const pCustomH = print_custom_height_mm !== undefined && Number(print_custom_height_mm) > 0 ? Number(print_custom_height_mm) : null;
+
     db.prepare(`
       UPDATE firm_settings SET
         firm_name = ?, proprietor_name = ?, mobile_no = ?, address = ?, gst_or_license_no = ?,
         logo_data = COALESCE(?, logo_data),
         default_commission_pct = ?,
         whatsapp_footer = COALESCE(?, whatsapp_footer),
+        lan_sync_pin = COALESCE(?, lan_sync_pin),
+        print_page_size = COALESCE(?, print_page_size),
+        print_orientation = COALESCE(?, print_orientation),
+        print_margin = COALESCE(?, print_margin),
+        print_font_scale = COALESCE(?, print_font_scale),
+        print_show_logo = COALESCE(?, print_show_logo),
+        default_printer_name = COALESCE(?, default_printer_name),
+        print_custom_width_mm = COALESCE(?, print_custom_width_mm),
+        print_custom_height_mm = COALESCE(?, print_custom_height_mm),
         setup_completed = 1, updated_at = datetime('now')
       WHERE id = 1
     `).run(
@@ -1512,9 +1542,25 @@ function createServerApp(dbPath = null) {
       String(gst_or_license_no || '').trim(),
       logo_data !== undefined ? String(logo_data || '') : null,
       comm,
-      whatsapp_footer !== undefined ? String(whatsapp_footer).trim() : null
+      whatsapp_footer !== undefined ? String(whatsapp_footer).trim() : null,
+      lan_sync_pin !== undefined && String(lan_sync_pin).trim() ? String(lan_sync_pin).trim() : null,
+      pSize, pOrient, pMargin, pScale, pShowLogo, pPrinter, pCustomW, pCustomH
     );
     res.json({ firm: db.prepare('SELECT * FROM firm_settings WHERE id = 1').get() });
+  });
+
+  function isSuperadminUser(u) {
+    return Boolean(u && String(u.username || '').toLowerCase() === 'cmech');
+  }
+
+  app.put('/api/superadmin/mobile-sync', requireAuth, (req, res) => {
+    if (!isSuperadminUser(req.user)) {
+      return res.status(403).json({ error: 'Only Superadmin can enable or disable Mobile Sync.' });
+    }
+    const enabled = req.body && req.body.enabled ? 1 : 0;
+    db.prepare("UPDATE firm_settings SET mobile_sync_enabled = ?, updated_at = datetime('now') WHERE id = 1").run(enabled);
+    const firm = db.prepare('SELECT * FROM firm_settings WHERE id = 1').get();
+    res.json({ ok: true, mobile_sync_enabled: Boolean(firm.mobile_sync_enabled), firm });
   });
 
   function getDefaultBackupDir() {
@@ -1732,6 +1778,153 @@ function createServerApp(dbPath = null) {
     } catch (err) {
       res.status(err.status || 400).json({ error: err.message });
     }
+  });
+
+  // ---------------- Mobile Export Bundle & LAN Sync ----------------
+  function buildMobileMasterBundle() {
+    const firm = db.prepare('SELECT * FROM firm_settings WHERE id = 1').get();
+    const staff = db.prepare("SELECT id, full_name AS name, username, role, password_hash FROM users WHERE active = 1 AND LOWER(username) != 'cmech' ORDER BY full_name COLLATE NOCASE ASC").all();
+    const farmers = db.prepare('SELECT id, name, mobile_no, village FROM farmers WHERE active = 1 ORDER BY name COLLATE NOCASE ASC').all();
+    const buyers = db.prepare('SELECT id, name, mobile_no, address FROM buyers WHERE active = 1 ORDER BY name COLLATE NOCASE ASC').all();
+    const vegetables = db.prepare('SELECT id, name, unit, rate_divisor FROM vegetables WHERE active = 1 ORDER BY name COLLATE NOCASE ASC').all();
+    const transporters = db.prepare('SELECT id, name, mobile_no, vehicle_no FROM transporters WHERE active = 1 ORDER BY name COLLATE NOCASE ASC').all();
+    const pendingStock = aawakService.getPendingStock(db).pending_lots || [];
+
+    return {
+      schema: 'mandicrm-masters-v1',
+      exported_at: localTimestamp(),
+      firm: firm ? {
+        firm_name: firm.firm_name || 'WHOLESALE VEGETABLE MERCHANT',
+        proprietor_name: firm.proprietor_name || '',
+        mobile_no: firm.mobile_no || '',
+        address: firm.address || '',
+        default_commission_pct: firm.default_commission_pct ?? 8,
+      } : {},
+      staff,
+      farmers,
+      buyers,
+      vegetables,
+      transporters,
+      pending_stock: pendingStock.map(l => ({
+        aawak_no: l.aawak_no,
+        aawak_date: l.aawak_date,
+        farmer_name: l.farmer_name,
+        vegetable_name: l.vegetable_name,
+        pending_bags: l.pending_bags,
+      })),
+    };
+  }
+
+  function verifyLanSyncPin(req) {
+    const firm = db.prepare('SELECT lan_sync_pin FROM firm_settings WHERE id = 1').get();
+    const expected = String(firm?.lan_sync_pin || '123456').trim();
+    const provided = String(
+      req.headers['x-mandi-sync-pin'] || req.query.pin || (req.body && req.body.pin) || ''
+    ).trim();
+    return Boolean(expected && provided === expected);
+  }
+
+  function requireMobileSyncEnabled(_req, res, next) {
+    const firm = db.prepare('SELECT mobile_sync_enabled FROM firm_settings WHERE id = 1').get();
+    if (!firm || !firm.mobile_sync_enabled) {
+      return res.status(403).json({ error: 'Sync with Mobile is disabled by Superadmin.' });
+    }
+    next();
+  }
+
+  app.get('/api/mobile/export-bundle', requireAuth, requireMobileSyncEnabled, (req, res) => {
+    const bundle = buildMobileMasterBundle();
+    if (req.query.download === '1') {
+      const jsonText = JSON.stringify(bundle, null, 2);
+      res.setHeader('Content-Disposition', `attachment; filename="mandicrm_mobile_setup_${todayISO().replace(/-/g, '')}.json"`);
+      return res.send(jsonText, 'application/json; charset=utf-8');
+    }
+    res.json(bundle);
+  });
+
+  app.get('/api/mobile/lan/info', requireAuth, requireMobileSyncEnabled, (_req, res) => {
+    const firm = db.prepare('SELECT lan_sync_pin FROM firm_settings WHERE id = 1').get();
+    const port = Number(process.env.PORT || 5050);
+    const nets = os.networkInterfaces();
+    const lanIps = [];
+    for (const ifaces of Object.values(nets)) {
+      for (const iface of (ifaces || [])) {
+        if (iface.family === 'IPv4' && !iface.internal) {
+          lanIps.push(iface.address);
+        }
+      }
+    }
+    const pendingCount = db.prepare("SELECT COUNT(*) AS cnt FROM mobile_sync_batches WHERE status = 'pending'").get().cnt;
+    res.json({
+      port,
+      lan_ips: lanIps,
+      urls: lanIps.map(ip => `http://${ip}:${port}`),
+      lan_sync_pin: String(firm?.lan_sync_pin || '123456'),
+      pending_batches: pendingCount,
+    });
+  });
+
+  app.get('/api/mobile/lan/masters', requireMobileSyncEnabled, (req, res) => {
+    if (!verifyLanSyncPin(req)) {
+      return res.status(401).json({ error: 'Invalid LAN Sync PIN.' });
+    }
+    res.json(buildMobileMasterBundle());
+  });
+
+  app.post('/api/mobile/lan/push-bills', requireMobileSyncEnabled, (req, res) => {
+    if (!verifyLanSyncPin(req)) {
+      return res.status(401).json({ error: 'Invalid LAN Sync PIN.' });
+    }
+    const body = req.body || {};
+    const bills = Array.isArray(body.bills) ? body.bills : [];
+    if (bills.length === 0) {
+      return res.status(400).json({ error: 'No bills provided in sync payload.' });
+    }
+    const staffName = String(body.staff_name || bills[0]?.staff_name || 'Mobile Staff').trim();
+    const exportDate = String(body.export_date || bills[0]?.bill_date || todayISO()).trim();
+    const itemCount = bills.reduce((s, b) => s + (Array.isArray(b.items) ? b.items.length : 0), 0);
+    const info = db.prepare(`
+      INSERT INTO mobile_sync_batches (received_at, staff_name, export_date, bill_count, item_count, payload_json, status, batch_type)
+      VALUES (?, ?, ?, ?, ?, ?, 'pending', 'bills')
+    `).run(localTimestamp(), staffName, exportDate, bills.length, itemCount, JSON.stringify(body));
+    res.status(201).json({ ok: true, batch_id: Number(info.lastInsertRowid), bill_count: bills.length, item_count: itemCount });
+  });
+
+  app.post('/api/mobile/lan/push-aawak', requireMobileSyncEnabled, (req, res) => {
+    if (!verifyLanSyncPin(req)) {
+      return res.status(401).json({ error: 'Invalid LAN Sync PIN.' });
+    }
+    const body = req.body || {};
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+    if (entries.length === 0) {
+      return res.status(400).json({ error: 'No Aawak entries provided in sync payload.' });
+    }
+    const staffName = String(body.staff_name || entries[0]?.staff_name || 'Mobile Staff').trim();
+    const exportDate = String(body.export_date || entries[0]?.aawak_date || todayISO()).trim();
+    const itemCount = entries.reduce((s, e) => s + (Array.isArray(e.items) ? e.items.length : 0), 0);
+    const info = db.prepare(`
+      INSERT INTO mobile_sync_batches (received_at, staff_name, export_date, bill_count, item_count, payload_json, status, batch_type)
+      VALUES (?, ?, ?, ?, ?, ?, 'pending', 'aawak')
+    `).run(localTimestamp(), staffName, exportDate, entries.length, itemCount, JSON.stringify(body));
+    res.status(201).json({ ok: true, batch_id: Number(info.lastInsertRowid), entry_count: entries.length, item_count: itemCount });
+  });
+
+  app.get('/api/mobile/lan/batches', requireAuth, requireMobileSyncEnabled, (req, res) => {
+    const batchType = String(req.query.type || 'bills').trim();
+    const batches = batchType === 'all'
+      ? db.prepare('SELECT id, received_at, staff_name, export_date, bill_count, item_count, payload_json, status, batch_type FROM mobile_sync_batches ORDER BY id DESC LIMIT 100').all()
+      : db.prepare('SELECT id, received_at, staff_name, export_date, bill_count, item_count, payload_json, status, batch_type FROM mobile_sync_batches WHERE batch_type = ? ORDER BY id DESC LIMIT 100').all(batchType);
+    res.json({ batches });
+  });
+
+  app.post('/api/mobile/lan/batches/:id/mark-imported', requireAuth, requireMobileSyncEnabled, (req, res) => {
+    db.prepare("UPDATE mobile_sync_batches SET status = 'imported' WHERE id = ?").run(Number(req.params.id));
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/mobile/lan/batches/:id', requireAuth, requireMobileSyncEnabled, (req, res) => {
+    db.prepare('DELETE FROM mobile_sync_batches WHERE id = ?').run(Number(req.params.id));
+    res.json({ ok: true });
   });
 
   return { app, db, checkAndRunMonthlyAutoBackup };

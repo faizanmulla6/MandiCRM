@@ -1,4 +1,4 @@
-import { api, fmtINR, fmtDate, fmtNum, todayISO, esc, toast, showModal, hasPerm, readFileAsDataUrl, COMPANY_ATTRIBUTION } from './api.js';
+import { api, fmtINR, fmtDate, fmtNum, todayISO, esc, toast, showModal, hasPerm, readFileAsDataUrl, COMPANY_ATTRIBUTION, applyGlobalPrintStyles } from './api.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderTxnEntry } from './views/txnEntry.js';
 import { renderTxnHistory } from './views/txnHistory.js';
@@ -20,22 +20,29 @@ let state = {
 };
 
 let autoLogoutTimer = null;
-const SESSION_TIMEOUT_MS = 60 * 60 * 1000; // 1 hour
+let lastKeepaliveAt = 0;
+const SESSION_TIMEOUT_MS = 60 * 60 * 1000; // 1 hour of inactivity
+const KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000; // Slide backend session cookie every 5 min on activity
 
 function resetAutoLogoutTimer() {
   if (autoLogoutTimer) clearTimeout(autoLogoutTimer);
   if (!state.user) return;
+  const now = Date.now();
+  if (now - lastKeepaliveAt >= KEEPALIVE_INTERVAL_MS) {
+    lastKeepaliveAt = now;
+    api.post('/api/auth/keepalive', {}).catch(() => {});
+  }
   autoLogoutTimer = setTimeout(async () => {
     try { await api.post('/api/auth/logout', {}); } catch (_) {}
     state.user = null;
-    toast('Session expired after 1 hour. Please sign in again.', 'info');
+    toast('Session expired after 1 hour of inactivity. Please sign in again.', 'info');
     const boot = await api.get('/api/bootstrap');
     state.login_users = boot.login_users || [];
     renderLogin();
   }, SESSION_TIMEOUT_MS);
 }
 
-['click', 'keydown', 'mousemove', 'scroll'].forEach(evt => {
+['click', 'keydown', 'mousemove', 'scroll', 'input', 'touchstart'].forEach(evt => {
   window.addEventListener(evt, () => {
     if (state.user) resetAutoLogoutTimer();
   }, { passive: true });
@@ -72,9 +79,11 @@ async function init() {
   } else if (!state.user) {
     renderLogin();
   } else if (!state.setup_completed) {
+    applyGlobalPrintStyles(state.firm);
     resetAutoLogoutTimer();
     renderOnboardingWizard();
   } else {
+    applyGlobalPrintStyles(state.firm);
     resetAutoLogoutTimer();
     renderShell();
   }
@@ -717,6 +726,7 @@ async function renderCurrentView() {
     editTxnId: state.routeParams.editTxnId || null,
     onFirmUpdated: (f) => {
       state.firm = f;
+      applyGlobalPrintStyles(f);
       renderShell();
     },
   };

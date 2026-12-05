@@ -3,47 +3,38 @@ import {
   renderMandiBuyerReceiptHtml, renderMandiFarmerReceiptHtml,
   printThermalReceipt, shareOnWhatsApp, buildBuyerWhatsAppText, buildFarmerWhatsAppText,
   renderThermalBuyerReceiptHtml, renderThermalFarmerReceiptHtml,
+  getFirmPrintConfig, applyGlobalPrintStyles, ensureLedgerSpacersForPrint,
   COMPANY_ATTRIBUTION
 } from '../api.js';
 
-function getPrintSettings() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('mandicrm_print_settings') || '{}');
-    return {
-      pageSize: saved.pageSize || 'A4',
-      orientation: saved.orientation || 'portrait',
-      margin: saved.margin || '8mm',
-      fontScale: saved.fontScale || '100',
-      showLogo: saved.showLogo !== false,
-    };
-  } catch (_) {
-    return { pageSize: 'A4', orientation: 'portrait', margin: '8mm', fontScale: '100', showLogo: true };
-  }
+function getPrintSettings(firm) {
+  const base = getFirmPrintConfig(firm);
+  return {
+    pageSize: base.pageSize,
+    orientation: base.orientation,
+    margin: base.margin,
+    fontScale: String(base.fontScale || 100),
+    showLogo: base.showLogo,
+    customWidthMm: base.customWidthMm,
+    customHeightMm: base.customHeightMm,
+  };
 }
 
-function savePrintSettings(cfg) {
-  localStorage.setItem('mandicrm_print_settings', JSON.stringify(cfg));
+function savePrintSettings(_cfg) {
+  // Default print setup is now stored in firm_settings (Accounts / Settings tab)
 }
 
 function applyPrintSettingsAndPrint(cfg, wrapSelector = '.mandi-bill-wrap') {
-  let styleEl = document.getElementById('dynamicPrintStyle');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'dynamicPrintStyle';
-    document.head.appendChild(styleEl);
-  }
-  const sizeCss = cfg.pageSize === '80mm' || cfg.pageSize === '58mm'
-    ? `${cfg.pageSize} auto`
-    : `${cfg.pageSize} ${cfg.orientation}`;
-  const scaleFactor = Number(cfg.fontScale || 100) / 100;
-
-  styleEl.textContent = `
-    @media print {
-      @page { size: ${sizeCss}; margin: ${cfg.margin}; }
-      .mandi-bill { font-size: ${Math.round(13 * scaleFactor)}px !important; }
-      .mandi-bill-logo-wrap { display: ${cfg.showLogo ? 'flex' : 'none'} !important; }
-    }
-  `;
+  applyGlobalPrintStyles(null, {
+    pageSize: cfg.pageSize,
+    orientation: cfg.orientation,
+    margin: cfg.margin,
+    fontScale: Number(cfg.fontScale || 100),
+    showLogo: cfg.showLogo,
+    customWidthMm: cfg.customWidthMm,
+    customHeightMm: cfg.customHeightMm,
+  });
+  ensureLedgerSpacersForPrint();
 
   // Ensure one bill per page for all selected bills except the last selected one
   const wraps = Array.from(document.querySelectorAll(wrapSelector));
@@ -60,17 +51,20 @@ function renderPrinterSettingsBar(cfg) {
   return `
     <div class="card no-print" style="padding:12px 16px;margin-bottom:14px;background:#f8fafc;">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <div style="font-size:12.5px;font-weight:700;color:#334155;">Printer &amp; Page Settings (1 Bill Per Page)</div>
+        <div style="font-size:12.5px;font-weight:700;color:#334155;">Printer &amp; Page Settings (Default from Settings)</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
           <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
             Page Size:
             <select id="psPageSize" style="width:auto;padding:4px 8px;font-size:12px;">
               <option value="A4" ${cfg.pageSize === 'A4' ? 'selected' : ''}>A4</option>
-              <option value="A5" ${cfg.pageSize === 'A5' ? 'selected' : ''}>A5 (Half Page)</option>
-              <option value="Letter" ${cfg.pageSize === 'Letter' ? 'selected' : ''}>Letter</option>
-              <option value="Legal" ${cfg.pageSize === 'Legal' ? 'selected' : ''}>Legal</option>
-              <option value="80mm" ${cfg.pageSize === '80mm' ? 'selected' : ''}>Thermal 80mm</option>
-              <option value="58mm" ${cfg.pageSize === '58mm' ? 'selected' : ''}>Thermal 58mm</option>
+              <option value="A5" ${cfg.pageSize === 'A5' ? 'selected' : ''}>A5</option>
+              <option value="A6" ${cfg.pageSize === 'A6' ? 'selected' : ''}>A6</option>
+              <option value="A7" ${cfg.pageSize === 'A7' ? 'selected' : ''}>A7</option>
+              <option value="4x6" ${cfg.pageSize === '4x6' ? 'selected' : ''}>4 × 6 in</option>
+              <option value="5x7" ${cfg.pageSize === '5x7' ? 'selected' : ''}>5 × 7 in</option>
+              <option value="80mm" ${cfg.pageSize === '80mm' ? 'selected' : ''}>80mm Thermal</option>
+              <option value="57mm" ${cfg.pageSize === '57mm' ? 'selected' : ''}>57mm Thermal</option>
+              <option value="custom" ${cfg.pageSize === 'custom' ? 'selected' : ''}>Custom (${cfg.customWidthMm}×${cfg.customHeightMm}mm)</option>
             </select>
           </label>
           <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
@@ -83,18 +77,21 @@ function renderPrinterSettingsBar(cfg) {
           <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
             Margins:
             <select id="psMargin" style="width:auto;padding:4px 8px;font-size:12px;">
-              <option value="12mm" ${cfg.margin === '12mm' ? 'selected' : ''}>Normal (12mm)</option>
-              <option value="8mm" ${cfg.margin === '8mm' ? 'selected' : ''}>Medium (8mm)</option>
-              <option value="4mm" ${cfg.margin === '4mm' ? 'selected' : ''}>Narrow (4mm)</option>
-              <option value="0mm" ${cfg.margin === '0mm' ? 'selected' : ''}>None (0mm)</option>
+              <option value="12mm" ${cfg.margin === '12mm' ? 'selected' : ''}>12mm</option>
+              <option value="8mm" ${cfg.margin === '8mm' ? 'selected' : ''}>8mm</option>
+              <option value="6mm" ${cfg.margin === '6mm' ? 'selected' : ''}>6mm</option>
+              <option value="4mm" ${cfg.margin === '4mm' ? 'selected' : ''}>4mm</option>
+              <option value="2mm" ${cfg.margin === '2mm' ? 'selected' : ''}>2mm</option>
             </select>
           </label>
           <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
             Text Size:
             <select id="psFontScale" style="width:auto;padding:4px 8px;font-size:12px;">
-              <option value="100" ${cfg.fontScale === '100' ? 'selected' : ''}>Normal (100%)</option>
-              <option value="90" ${cfg.fontScale === '90' ? 'selected' : ''}>Compact (90%)</option>
-              <option value="82" ${cfg.fontScale === '82' ? 'selected' : ''}>Small (82%)</option>
+              <option value="120" ${cfg.fontScale === '120' ? 'selected' : ''}>120%</option>
+              <option value="110" ${cfg.fontScale === '110' ? 'selected' : ''}>110%</option>
+              <option value="100" ${cfg.fontScale === '100' ? 'selected' : ''}>100%</option>
+              <option value="90" ${cfg.fontScale === '90' ? 'selected' : ''}>90%</option>
+              <option value="80" ${cfg.fontScale === '80' ? 'selected' : ''}>80%</option>
             </select>
           </label>
           <label style="font-size:12px;display:flex;align-items:center;gap:5px;cursor:pointer;">
@@ -163,7 +160,7 @@ export async function renderReports(container, { firm }) {
   async function renderFarmerDay(body) {
     const qs = new URLSearchParams({ date: selDate, farmerId: selFarmerId }).toString();
     const { receipts } = await api.get(`/api/reports/farmer-day?${qs}`);
-    const cfg = getPrintSettings();
+    const cfg = getPrintSettings(firm);
 
     body.innerHTML = `
       <div class="card no-print">
@@ -271,7 +268,7 @@ export async function renderReports(container, { firm }) {
   async function renderBuyerDay(body) {
     const qs = new URLSearchParams({ date: selDate, buyerId: selBuyerId }).toString();
     const { receipts } = await api.get(`/api/reports/buyer-day?${qs}`);
-    const cfg = getPrintSettings();
+    const cfg = getPrintSettings(firm);
 
     body.innerHTML = `
       <div class="card no-print">

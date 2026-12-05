@@ -750,6 +750,256 @@ test('End-to-end Wholesale Vegetable Commission CRM workflow', async () => {
     assert.equal(usersAfterSuper.data.users.some(u => u.username === 'cmech'), false);
     const activeNamesAfterSuper = await superClient.get('/api/users/active-names');
     assert.equal(activeNamesAfterSuper.data.users.some(u => u.username === 'cmech'), false);
+
+    // 25. V2: Auto-deduct Aawak stock when transaction is entered/imported without explicit aawak_item_id
+    const pendBeforeAuto = (await client.get('/api/stock/pending')).data.pending_lots.find(l => l.aawak_item_id === awkItemId);
+    const beforeBags = pendBeforeAuto.pending_bags;
+    const autoDedTxn = await client.post('/api/transactions', {
+      txn_date: '2026-12-06',
+      items: [
+        { farmer_id: ramesh.id, buyer_id: mahesh.id, vegetable_id: tomato.id, bags: 2, qty: 20, rate: 50 },
+      ],
+    });
+    assert.equal(autoDedTxn.status, 201);
+    assert.equal(autoDedTxn.data.transaction.items[0].aawak_item_id, awkItemId);
+    const pendAfterAuto = (await client.get('/api/stock/pending')).data.pending_lots.find(l => l.aawak_item_id === awkItemId);
+    assert.equal(pendAfterAuto.pending_bags, beforeBags - 2);
+
+    // 26. Mobile Sync Superadmin Lock, Master Export Bundle, Wi-Fi LAN Sync & Page Setup Settings
+    const lockedExport = await client.get('/api/mobile/export-bundle');
+    assert.equal(lockedExport.status, 403, 'Mobile sync should be locked by default until superadmin enables');
+    const nonSuperToggle = await client.put('/api/superadmin/mobile-sync', { enabled: true });
+    assert.equal(nonSuperToggle.status, 403, 'Regular admin cannot toggle Mobile Sync lock');
+    const superEnable = await superClient.put('/api/superadmin/mobile-sync', { enabled: true });
+    assert.equal(superEnable.status, 200);
+    assert.equal(superEnable.data.mobile_sync_enabled, true);
+
+    const printSetupRes = await client.put('/api/settings/firm', {
+      firm_name: 'Test Mandi Firm',
+      print_page_size: 'A5',
+      print_orientation: 'landscape',
+      print_margin: '6mm',
+      print_font_scale: 90,
+      print_show_logo: false,
+      default_printer_name: 'EPSON TM-T82',
+    });
+    assert.equal(printSetupRes.status, 200);
+    assert.equal(printSetupRes.data.firm.print_page_size, 'A5');
+    assert.equal(printSetupRes.data.firm.print_orientation, 'landscape');
+    assert.equal(printSetupRes.data.firm.default_printer_name, 'EPSON TM-T82');
+
+    const mobileBundle = await client.get('/api/mobile/export-bundle');
+    assert.equal(mobileBundle.status, 200);
+    assert.equal(mobileBundle.data.schema, 'mandicrm-masters-v1');
+    assert.ok(!mobileBundle.data.staff.some(s => String(s.username || '').toLowerCase() === 'cmech'), 'cmech must not be exported to mobile');
+    assert.ok(Array.isArray(mobileBundle.data.farmers));
+    assert.ok(Array.isArray(mobileBundle.data.buyers));
+    assert.ok(Array.isArray(mobileBundle.data.vegetables));
+    assert.ok(Array.isArray(mobileBundle.data.pending_stock));
+
+    const lanInfo = await client.get('/api/mobile/lan/info');
+    assert.equal(lanInfo.status, 200);
+    const lanPin = lanInfo.data.lan_sync_pin;
+    assert.ok(lanPin && String(lanPin).length >= 4);
+
+    const badPinMasters = await client.get('/api/mobile/lan/masters?pin=wrongpin');
+    assert.equal(badPinMasters.status, 401);
+
+    const lanMasters = await client.get(`/api/mobile/lan/masters?pin=${encodeURIComponent(lanPin)}`);
+    assert.equal(lanMasters.status, 200);
+    assert.equal(lanMasters.data.schema, 'mandicrm-masters-v1');
+    assert.ok(!lanMasters.data.staff.some(s => String(s.username || '').toLowerCase() === 'cmech'));
+
+    const syncDate = new Date().toISOString().slice(0, 10);
+    const badPinPush = await client.post('/api/mobile/lan/push-bills', {
+      pin: 'wrongpin',
+      schema: 'mandicrm-mobile-v1',
+      staff_name: 'Mobile Staff',
+      export_date: syncDate,
+      bills: [{ buyer_name: 'Cash Buyer', items: [{ farmer_name: 'Ramesh', veg_name: 'Tomato', bags: 1, weight_kg: 20, rate: 40, amount: 800 }] }]
+    });
+    assert.equal(badPinPush.status, 401);
+
+    const pushRes = await client.post('/api/mobile/lan/push-bills', {
+      pin: lanPin,
+      schema: 'mandicrm-mobile-v1',
+      staff_name: 'Mobile Staff 1',
+      export_date: syncDate,
+      bills: [
+        {
+          local_bill_no: 'MOB-2601',
+          bill_date: syncDate,
+          buyer_name: 'Cash Buyer',
+          payment_mode: 'cash',
+          items: [
+            { farmer_name: 'Ramesh', veg_name: 'Tomato', bags: 1, weight_kg: 20, rate: 40, rate_type: 'per_kg', amount: 800 }
+          ]
+        }
+      ]
+    });
+    assert.equal(pushRes.status, 201);
+    assert.equal(pushRes.data.ok, true);
+    assert.equal(pushRes.data.bill_count, 1);
+    assert.equal(pushRes.data.item_count, 1);
+    const batchId = pushRes.data.batch_id;
+    assert.ok(batchId > 0);
+
+    const batchesBefore = await client.get('/api/mobile/lan/batches');
+    assert.equal(batchesBefore.status, 200);
+    const queuedBatch = batchesBefore.data.batches.find(b => b.id === batchId);
+    assert.ok(queuedBatch);
+    assert.equal(queuedBatch.status, 'pending');
+    assert.equal(queuedBatch.staff_name, 'Mobile Staff 1');
+
+    const markImported = await client.post(`/api/mobile/lan/batches/${batchId}/mark-imported`, {});
+    assert.equal(markImported.status, 200);
+    assert.equal(markImported.data.ok, true);
+
+    const batchesAfter = await client.get('/api/mobile/lan/batches');
+    assert.equal(batchesAfter.status, 200);
+    const importedBatch = batchesAfter.data.batches.find(b => b.id === batchId);
+    assert.equal(importedBatch.status, 'imported');
+
+    // 27. V2: Multi-lot FIFO deduction, multiplication qty_expr, and mobile staff password_hash export
+    const awkFifo1 = await client.post('/api/aawak', {
+      aawak_date: '2026-12-07',
+      driver_name: 'FIFO Driver',
+      items: [{ farmer_id: ramesh.id, vegetable_id: cabbage.id, bags: 3, rent_per_bag: 10 }],
+    });
+    assert.equal(awkFifo1.status, 201);
+    const awkFifo2 = await client.post('/api/aawak', {
+      aawak_date: '2026-12-08',
+      driver_name: 'FIFO Driver',
+      items: [{ farmer_id: ramesh.id, vegetable_id: cabbage.id, bags: 5, rent_per_bag: 10 }],
+    });
+    assert.equal(awkFifo2.status, 201);
+    const lot1Id = awkFifo1.data.entry.items[0].id;
+    const lot2Id = awkFifo2.data.entry.items[0].id;
+
+    const fifoTxn = await client.post('/api/transactions', {
+      txn_date: '2026-12-08',
+      items: [
+        {
+          farmer_id: ramesh.id,
+          buyer_id: mahesh.id,
+          vegetable_id: cabbage.id,
+          bags: 6,
+          qty_expr: '20×6',
+          qty: 120,
+          rate: 0,
+          buyer_rate: 150,
+        },
+      ],
+    });
+    assert.equal(fifoTxn.status, 201);
+    assert.equal(fifoTxn.data.transaction.items[0].qty, 120);
+    assert.equal(fifoTxn.data.transaction.items[0].buyer_rate, 150);
+    assert.equal(fifoTxn.data.transaction.items[0].aawak_item_id, lot1Id);
+
+    const pendAfterFifo = (await client.get('/api/stock/pending')).data.pending_lots;
+    assert.equal(pendAfterFifo.some(l => l.aawak_item_id === lot1Id), false, 'FIFO lot 1 should be fully deducted');
+    const lot2Pend = pendAfterFifo.find(l => l.aawak_item_id === lot2Id);
+    assert.ok(lot2Pend);
+    assert.equal(lot2Pend.pending_bags, 2, 'FIFO lot 2 should have 5 - 3 = 2 bags pending');
+
+    const bundleWithAuth = (await client.get('/api/mobile/export-bundle')).data;
+    assert.ok(bundleWithAuth.staff.length > 0);
+    assert.ok(bundleWithAuth.staff.every(u => u.username && u.password_hash && u.password_hash.includes(':')), 'Exported staff should include username & scrypt password_hash');
+
+    // 28. V2: Zero (0%) Commission, Advance + Paid By at Review, and Shillak vs Fresh priority deduction
+    const zeroCommSet = await client.put('/api/settings/firm', {
+      firm_name: 'Test Mandi Firm',
+      default_commission_pct: 0,
+    });
+    assert.equal(zeroCommSet.status, 200);
+    assert.equal(zeroCommSet.data.firm.default_commission_pct, 0);
+
+    const onionRes = await client.post('/api/vegetables', { name: 'Onion Test', unit: 'Kg', rate_divisor: 10 });
+    const onionId = onionRes.data.vegetable.id;
+
+    const awkOld = await client.post('/api/aawak', {
+      aawak_date: '2026-12-01',
+      driver_name: 'Old Driver',
+      items: [{ farmer_id: ramesh.id, vegetable_id: onionId, bags: 4, rent_per_bag: 5 }],
+    });
+    const awkToday = await client.post('/api/aawak', {
+      aawak_date: '2026-12-10',
+      driver_name: 'Fresh Driver',
+      items: [{ farmer_id: ramesh.id, vegetable_id: onionId, bags: 4, rent_per_bag: 5 }],
+    });
+    const oldPotId = awkOld.data.entry.items[0].id;
+    const todayPotId = awkToday.data.entry.items[0].id;
+
+    // Fresh tag prioritizes today's arrival, and 0% commission results in 0 commission
+    const freshTxn = await client.post('/api/transactions', {
+      txn_date: '2026-12-10',
+      items: [
+        { farmer_id: ramesh.id, buyer_id: mahesh.id, vegetable_id: onionId, bags: 2, qty: 20, rate: 100, buyer_rate: 100, stock_type: 'fresh' },
+      ],
+      farmer_deductions: [
+        { farmer_id: ramesh.id, hamali_amount: 20, transport_amount: 10, advance_amount: 250, advance_paid_by: 'Operator One' },
+      ],
+    });
+    assert.equal(freshTxn.status, 201);
+    assert.equal(freshTxn.data.transaction.total_commission, 0);
+    assert.equal(freshTxn.data.transaction.grand_total, freshTxn.data.transaction.gross_amount);
+    assert.equal(freshTxn.data.transaction.items[0].aawak_item_id, todayPotId, 'Fresh tag should deduct from today arrival');
+    assert.equal(freshTxn.data.transaction.farmer_deductions[0].advance_amount, 250);
+    assert.equal(freshTxn.data.transaction.farmer_deductions[0].advance_paid_by, 'Operator One');
+
+    const shillakTxn = await client.post('/api/transactions', {
+      txn_date: '2026-12-10',
+      items: [
+        { farmer_id: ramesh.id, buyer_id: mahesh.id, vegetable_id: onionId, bags: 2, qty: 20, rate: 100, buyer_rate: 100, stock_type: 'shillak' },
+      ],
+    });
+    assert.equal(shillakTxn.status, 201);
+    assert.equal(shillakTxn.data.transaction.items[0].aawak_item_id, oldPotId, 'Shillak tag should deduct from old stock');
+
+    const farmerPays = (await client.get(`/api/payments/farmers?farmerId=${ramesh.id}`)).data.payments;
+    assert.ok(farmerPays.some(p => p.payment_type === 'advance' && p.amount === 250 && p.handled_by === 'Operator One' && p.reference_no === freshTxn.data.transaction.txn_no));
+
+    // 29. Mobile LAN Aawak Sync (push-aawak & filtered batches) + 4x6 / 5x7 print size settings
+    const aawakDate = new Date().toISOString().slice(0, 10);
+    const aawakPushRes = await client.post('/api/mobile/lan/push-aawak', {
+      pin: lanPin,
+      schema: 'mandicrm-aawak-v1',
+      staff_name: 'Operator One',
+      export_date: aawakDate,
+      entries: [
+        {
+          aawak_no: 'MAWK-TEST-001',
+          aawak_date: aawakDate,
+          driver_name: 'Test Driver',
+          vehicle_no: 'MH12AB1234',
+          rent_paid_by: 'Farmer',
+          staff_name: 'Operator One',
+          total_bags: 12,
+          total_rent: 600,
+          items: [
+            { farmer_name: ramesh.name, vegetable_name: 'Tomato', bags: 12, rent_per_bag: 50, total_amount: 600 }
+          ]
+        }
+      ]
+    });
+    assert.equal(aawakPushRes.status, 201);
+    assert.equal(aawakPushRes.data.entry_count, 1);
+    assert.equal(aawakPushRes.data.item_count, 1);
+
+    const aawakBatchesRes = await client.get('/api/mobile/lan/batches?type=aawak');
+    assert.equal(aawakBatchesRes.status, 200);
+    assert.ok(aawakBatchesRes.data.batches.some(b => b.id === aawakPushRes.data.batch_id && b.batch_type === 'aawak'));
+
+    const billBatchesRes = await client.get('/api/mobile/lan/batches?type=bills');
+    assert.equal(billBatchesRes.status, 200);
+    assert.ok(!billBatchesRes.data.batches.some(b => b.id === aawakPushRes.data.batch_id));
+
+    for (const sz of ['4x6', '5x7']) {
+      const psRes = await client.put('/api/settings/firm', { print_page_size: sz, print_orientation: 'landscape' });
+      assert.equal(psRes.status, 200);
+      assert.equal(psRes.data.firm.print_page_size, sz);
+      assert.equal(psRes.data.firm.print_orientation, 'landscape');
+    }
   } finally {
     db.close();
     try { fs.unlinkSync(tmpDb); } catch (_) {}

@@ -33,18 +33,17 @@ if (process.env.REQUIRE_LICENSE_ACTIVATION === '1') {
 }
 
 const PORT = Number(process.env.PORT || 5050);
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
+const LOCAL_URL = `http://127.0.0.1:${PORT}`;
 
 const { app, checkAndRunMonthlyAutoBackup } = createServerApp();
 const server = http.createServer(app.handler);
 
-const url = `http://${HOST}:${PORT}`;
-
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.log(`MandiCRM is already running at ${url}`);
+    console.log(`MandiCRM is already running at ${LOCAL_URL}`);
     if (process.env.OPEN_BROWSER === '1' && process.platform === 'win32') {
-      exec(`start "" "${url}"`, () => setTimeout(() => process.exit(0), 500));
+      exec(`start "" "${LOCAL_URL}"`, () => setTimeout(() => process.exit(0), 500));
     } else {
       process.exit(0);
     }
@@ -56,12 +55,12 @@ server.on('error', (err) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Vegetable Commission CRM running at ${url}`);
+  console.log(`Vegetable Commission CRM running at ${LOCAL_URL} (LAN listening on ${HOST}:${PORT})`);
   try { checkAndRunMonthlyAutoBackup(); } catch (e) { logError(`Auto-backup check failed: ${e.message}`); }
   setInterval(() => {
     try { checkAndRunMonthlyAutoBackup(); } catch (e) { logError(`Auto-backup check failed: ${e.message}`); }
   }, 6 * 60 * 60 * 1000);
   if (process.env.OPEN_BROWSER === '1' && process.platform === 'win32') {
-    exec(`start "" "${url}"`);
+    exec(`start "" "${LOCAL_URL}"`);
   }
 });

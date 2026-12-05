@@ -81,15 +81,15 @@ function prepareTransactionData(db, payload) {
   }
 
   const rawItems = Array.isArray(payload.items) ? payload.items : [];
-  const validItems = rawItems.filter(it => it && (it.farmer_id || it.vegetable_id || Number(it.qty) > 0 || Number(it.rate) > 0));
+  const validItems = rawItems.filter(it => it && (it.farmer_id || it.vegetable_id || Number(it.qty) > 0 || Number(it.rate) > 0 || Number(it.buyer_rate) > 0));
   if (validItems.length === 0) {
     throw new Error('Please enter at least one transaction row.');
   }
 
   const firm = db.prepare('SELECT default_commission_pct FROM firm_settings WHERE id = 1').get();
-  const defaultComm = payload.commission_pct !== undefined && payload.commission_pct !== ''
-    ? Number(payload.commission_pct)
-    : (firm ? Number(firm.default_commission_pct) : 8.0);
+  const defaultComm = payload.commission_pct !== undefined && payload.commission_pct !== '' && payload.commission_pct !== null
+    ? Math.max(0, Number(payload.commission_pct))
+    : (firm && firm.default_commission_pct !== undefined && firm.default_commission_pct !== null ? Math.max(0, Number(firm.default_commission_pct)) : 8.0);
 
   const vegRows = db.prepare('SELECT * FROM vegetables').all();
   const vegMap = new Map(vegRows.map(v => [v.id, v]));
@@ -160,9 +160,9 @@ function prepareTransactionData(db, payload) {
     const buyerAmount = round2((qty / divisor) * effBuyerRate);
 
     const commPct = it.commission_pct !== undefined && it.commission_pct !== '' && it.commission_pct !== null
-      ? Number(it.commission_pct)
+      ? Math.max(0, Number(it.commission_pct))
       : defaultComm;
-    const commAmt = round2(buyerAmount * (commPct / 100));
+    const commAmt = commPct === 0 ? 0 : round2(buyerAmount * (commPct / 100));
     const totalAmt = round2(buyerAmount + commAmt);
 
     const rule = byVeg.get(vegetableId) || defaultRule;
@@ -200,6 +200,7 @@ function prepareTransactionData(db, payload) {
       hamali_rate: rule ? Number(rule.rate) || 0 : 0,
       hamali_amount: hamaliAmt,
       staff_name: String(it.staff_name || '').trim(),
+      stock_type: ['shillak', 'fresh'].includes(String(it.stock_type || '').toLowerCase()) ? String(it.stock_type).toLowerCase() : '',
     });
   });
 
@@ -224,6 +225,10 @@ function prepareTransactionData(db, payload) {
     const transportAmt = override && override.transport_amount !== undefined && override.transport_amount !== ''
       ? round2(Number(override.transport_amount))
       : 0;
+    const advanceAmt = override && override.advance_amount !== undefined && override.advance_amount !== ''
+      ? Math.max(0, round2(Number(override.advance_amount)))
+      : 0;
+    const advancePaidBy = override && override.advance_paid_by ? String(override.advance_paid_by).trim() : '';
     const notes = override && override.notes ? String(override.notes) : '';
 
     totalHamali = round2(totalHamali + hamaliAmt);
@@ -232,6 +237,8 @@ function prepareTransactionData(db, payload) {
       farmer_id: farmerId,
       hamali_amount: hamaliAmt,
       transport_amount: transportAmt,
+      advance_amount: advanceAmt,
+      advance_paid_by: advancePaidBy,
       notes,
     });
   }
@@ -256,6 +263,136 @@ function prepareTransactionData(db, payload) {
   };
 }
 
+function autoLinkAawakItems(db, items, txnDate = '') {
+  const lots = db.prepare(`
+    SELECT ai.id, ai.farmer_id, ai.vegetable_id, ae.aawak_date,
+           ROUND(ai.bags - COALESCE(sold.s, 0) - COALESCE(adj.a, 0), 2) AS pending_bags
+    FROM aawak_items ai
+    JOIN aawak_entries ae ON ae.id = ai.aawak_id
+    LEFT JOIN (
+      SELECT aawak_item_id, SUM(bags) AS s FROM (
+        SELECT aawak_item_id, bags FROM transaction_aawak_allocations
+        UNION ALL
+        SELECT ti.aawak_item_id, ti.bags
+        FROM transaction_items ti
+        WHERE ti.aawak_item_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM transaction_aawak_allocations taa WHERE taa.transaction_item_id = ti.id)
+      )
+      GROUP BY aawak_item_id
+    ) sold ON sold.aawak_item_id = ai.id
+    LEFT JOIN (
+      SELECT aawak_item_id, SUM(bags) AS a FROM stock_adjustments WHERE aawak_item_id IS NOT NULL GROUP BY aawak_item_id
+    ) adj ON adj.aawak_item_id = ai.id
+    WHERE (ai.bags - COALESCE(sold.s, 0) - COALESCE(adj.a, 0)) > 0
+    ORDER BY ae.aawak_date ASC, ae.entry_seq ASC, ai.id ASC
+  `).all();
+
+  const byKey = new Map();
+  const byId = new Map();
+  for (const l of lots) {
+    const k = `${l.farmer_id}::${l.vegetable_id}`;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(l);
+    byId.set(l.id, l);
+  }
+
+  const prioritizeCandidates = (candidates, stockType) => {
+    if (!txnDate || !stockType) return candidates;
+    if (stockType === 'shillak') {
+      // Shillak (old stock): prioritize arrival dates strictly before txnDate, then fallback
+      return [
+        ...candidates.filter(c => String(c.aawak_date || '') < txnDate),
+        ...candidates.filter(c => String(c.aawak_date || '') >= txnDate),
+      ];
+    }
+    if (stockType === 'fresh') {
+      // Fresh stock: prioritize arrival dates on/after txnDate, then fallback to older stock
+      return [
+        ...candidates.filter(c => String(c.aawak_date || '') >= txnDate),
+        ...candidates.filter(c => String(c.aawak_date || '') < txnDate),
+      ];
+    }
+    return candidates;
+  };
+
+  const allocateFromCandidates = (it, candidates, startRemaining) => {
+    let remaining = startRemaining;
+    const ordered = prioritizeCandidates(candidates, it.stock_type);
+    for (const c of ordered) {
+      if (remaining <= 0) break;
+      if (c.pending_bags > 0) {
+        const take = round2(Math.min(remaining, c.pending_bags));
+        if (take > 0) {
+          if (!it.aawak_item_id) it.aawak_item_id = c.id;
+          it._aawak_allocations.push({ aawak_item_id: c.id, bags: take });
+          c.pending_bags = round2(c.pending_bags - take);
+          remaining = round2(remaining - take);
+        }
+      }
+    }
+    return remaining;
+  };
+
+  // Pass 1: Respect explicit aawak_item_id selections first (e.g. loaded via Load Pending Aawak)
+  for (const it of items) {
+    it._aawak_allocations = [];
+    if (it.aawak_item_id) {
+      let remaining = round2(Number(it.bags) || 0);
+      const explicitLot = byId.get(it.aawak_item_id);
+      if (explicitLot && explicitLot.pending_bags > 0 && remaining > 0) {
+        const take = round2(Math.min(remaining, explicitLot.pending_bags));
+        it._aawak_allocations.push({ aawak_item_id: explicitLot.id, bags: take });
+        explicitLot.pending_bags = round2(explicitLot.pending_bags - take);
+        remaining = round2(remaining - take);
+      }
+      if (remaining > 0) {
+        const candidates = byKey.get(`${it.farmer_id}::${it.vegetable_id}`) || [];
+        allocateFromCandidates(it, candidates, remaining);
+      }
+    }
+  }
+
+  // Pass 2: Priority-ordered auto-match for items without explicit aawak_item_id (Shillak -> old stock, Fresh -> today's stock, Default -> FIFO)
+  for (const it of items) {
+    if (!it.aawak_item_id && (Number(it.bags) || 0) > 0) {
+      const candidates = byKey.get(`${it.farmer_id}::${it.vegetable_id}`) || [];
+      allocateFromCandidates(it, candidates, round2(Number(it.bags) || 0));
+    }
+  }
+}
+
+function syncTransactionFarmerAdvances(db, txnNo, txnDate, farmerDeductions, userId, oldTxnNo = null) {
+  db.prepare("DELETE FROM farmer_payments WHERE reference_no = ? AND notes = 'Advance at Transaction Entry'").run(txnNo);
+  if (oldTxnNo && oldTxnNo !== txnNo) {
+    db.prepare("DELETE FROM farmer_payments WHERE reference_no = ? AND notes = 'Advance at Transaction Entry'").run(oldTxnNo);
+  }
+  const insAdv = db.prepare(`
+    INSERT INTO farmer_payments (payment_date, farmer_id, payment_type, amount, mode, reference_no, notes, handled_by, created_by)
+    VALUES (?, ?, 'advance', ?, 'Cash', ?, 'Advance at Transaction Entry', ?, ?)
+  `);
+  for (const d of farmerDeductions) {
+    if (Number(d.advance_amount) > 0) {
+      insAdv.run(txnDate, d.farmer_id, round2(d.advance_amount), txnNo, String(d.advance_paid_by || '').trim(), userId || null);
+    }
+  }
+}
+
+function saveItemAllocations(db, txnId, txnItemId, item) {
+  const allocs = Array.isArray(item._aawak_allocations) && item._aawak_allocations.length
+    ? item._aawak_allocations
+    : (item.aawak_item_id && Number(item.bags) > 0 ? [{ aawak_item_id: item.aawak_item_id, bags: round2(Number(item.bags)) }] : []);
+  if (!allocs.length) return;
+  const insAlloc = db.prepare(`
+    INSERT INTO transaction_aawak_allocations (transaction_id, transaction_item_id, aawak_item_id, bags)
+    VALUES (?, ?, ?, ?)
+  `);
+  for (const a of allocs) {
+    if (a.aawak_item_id && a.bags > 0) {
+      insAlloc.run(txnId, txnItemId, a.aawak_item_id, round2(a.bags));
+    }
+  }
+}
+
 function createTransaction(db, payload, userId) {
   const data = prepareTransactionData(db, payload);
   db.exec('BEGIN IMMEDIATE');
@@ -274,32 +411,36 @@ function createTransaction(db, payload, userId) {
     );
     const txnId = Number(res.lastInsertRowid);
 
+    autoLinkAawakItems(db, data.items, data.txnDate);
+
     const insItem = db.prepare(`
       INSERT INTO transaction_items (
         transaction_id, sl_no, farmer_id, buyer_id, aawak_item_id, vegetable_id,
         bags, qty, qty_expr, rate, buyer_rate, unit, rate_divisor, amount, buyer_amount,
         commission_pct, commission_amount, total_amount,
-        hamali_rate, hamali_amount, staff_name
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        hamali_rate, hamali_amount, staff_name, stock_type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const it of data.items) {
-      insItem.run(
+      const itemRes = insItem.run(
         txnId, it.sl_no, it.farmer_id, it.buyer_id, it.aawak_item_id, it.vegetable_id,
         it.bags, it.qty, it.qty_expr, it.rate, it.buyer_rate, it.unit, it.rate_divisor, it.amount, it.buyer_amount,
         it.commission_pct, it.commission_amount, it.total_amount,
-        it.hamali_rate, it.hamali_amount, it.staff_name
+        it.hamali_rate, it.hamali_amount, it.staff_name, it.stock_type || ''
       );
+      saveItemAllocations(db, txnId, Number(itemRes.lastInsertRowid), it);
     }
 
     const insDed = db.prepare(`
-      INSERT INTO transaction_farmer_deductions (transaction_id, farmer_id, hamali_amount, transport_amount, notes)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO transaction_farmer_deductions (transaction_id, farmer_id, hamali_amount, transport_amount, advance_amount, advance_paid_by, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     for (const d of data.farmerDeductions) {
-      insDed.run(txnId, d.farmer_id, d.hamali_amount, d.transport_amount, d.notes);
+      insDed.run(txnId, d.farmer_id, d.hamali_amount, d.transport_amount, d.advance_amount, d.advance_paid_by, d.notes);
     }
 
     syncCashBusinessPayments(db, txnNo, data.txnDate, data.items, userId, payload.cash_handled_by || '');
+    syncTransactionFarmerAdvances(db, txnNo, data.txnDate, data.farmerDeductions, userId);
 
     db.exec('COMMIT');
     return getTransactionById(db, txnId);
@@ -342,35 +483,39 @@ function updateTransaction(db, txnId, payload, userId = null) {
     db.prepare('DELETE FROM transaction_items WHERE transaction_id = ?').run(txnId);
     db.prepare('DELETE FROM transaction_farmer_deductions WHERE transaction_id = ?').run(txnId);
 
+    autoLinkAawakItems(db, data.items, data.txnDate);
+
     const insItem = db.prepare(`
       INSERT INTO transaction_items (
         transaction_id, sl_no, farmer_id, buyer_id, aawak_item_id, vegetable_id,
         bags, qty, qty_expr, rate, buyer_rate, unit, rate_divisor, amount, buyer_amount,
         commission_pct, commission_amount, total_amount,
-        hamali_rate, hamali_amount, staff_name
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        hamali_rate, hamali_amount, staff_name, stock_type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const it of data.items) {
-      insItem.run(
+      const itemRes = insItem.run(
         txnId, it.sl_no, it.farmer_id, it.buyer_id, it.aawak_item_id, it.vegetable_id,
         it.bags, it.qty, it.qty_expr, it.rate, it.buyer_rate, it.unit, it.rate_divisor, it.amount, it.buyer_amount,
         it.commission_pct, it.commission_amount, it.total_amount,
-        it.hamali_rate, it.hamali_amount, it.staff_name
+        it.hamali_rate, it.hamali_amount, it.staff_name, it.stock_type || ''
       );
+      saveItemAllocations(db, txnId, Number(itemRes.lastInsertRowid), it);
     }
 
     const insDed = db.prepare(`
-      INSERT INTO transaction_farmer_deductions (transaction_id, farmer_id, hamali_amount, transport_amount, notes)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO transaction_farmer_deductions (transaction_id, farmer_id, hamali_amount, transport_amount, advance_amount, advance_paid_by, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     for (const d of data.farmerDeductions) {
-      insDed.run(txnId, d.farmer_id, d.hamali_amount, d.transport_amount, d.notes);
+      insDed.run(txnId, d.farmer_id, d.hamali_amount, d.transport_amount, d.advance_amount, d.advance_paid_by, d.notes);
     }
 
     if (txnNo !== existing.txn_no) {
       db.prepare("DELETE FROM buyer_payments WHERE reference_no = ? AND notes = 'Auto-received (Cash Business)'").run(existing.txn_no);
     }
     syncCashBusinessPayments(db, txnNo, data.txnDate, data.items, userId, payload.cash_handled_by || '');
+    syncTransactionFarmerAdvances(db, txnNo, data.txnDate, data.farmerDeductions, userId, existing.txn_no);
 
     db.exec('COMMIT');
     return getTransactionById(db, txnId);
@@ -404,6 +549,21 @@ function getTransactionById(db, txnId) {
     WHERE ti.transaction_id = ?
     ORDER BY ti.sl_no ASC
   `).all(txnId);
+
+  const allocRows = db.prepare(`
+    SELECT transaction_item_id, aawak_item_id, bags
+    FROM transaction_aawak_allocations
+    WHERE transaction_id = ?
+  `).all(txnId);
+  const allocMap = new Map();
+  for (const al of allocRows) {
+    if (!allocMap.has(al.transaction_item_id)) allocMap.set(al.transaction_item_id, []);
+    allocMap.get(al.transaction_item_id).push({ aawak_item_id: al.aawak_item_id, bags: round2(al.bags) });
+  }
+  for (const it of items) {
+    const list = allocMap.get(it.id) || (it.aawak_item_id ? [{ aawak_item_id: it.aawak_item_id, bags: round2(it.bags) }] : []);
+    it.aawak_allocations = list;
+  }
 
   const farmerDeductions = db.prepare(`
     SELECT tfd.*, f.name AS farmer_name

@@ -1,6 +1,6 @@
 import {
   api, fmtINR, fmtNum, fmtDate, round2, todayISO, esc, toast, showModal,
-  renderMandiBuyerReceiptHtml, printThermalReceipt, shareOnWhatsApp,
+  renderMandiBuyerReceiptHtml, printThermalReceipt, printModalReceipt, shareOnWhatsApp,
   buildBuyerWhatsAppText, renderThermalBuyerReceiptHtml, COMPANY_ATTRIBUTION
 } from '../api.js';
 
@@ -108,17 +108,13 @@ export async function renderTxnHistory(container, { firm, navigate }) {
             <button class="btn btn-success" id="mWaRec">💬 WhatsApp</button>
             <button class="btn btn-secondary" id="mThRec">🖨 Thermal (80mm)</button>
             <button class="btn btn-secondary" id="mClose">Close</button>
-            <button class="btn btn-primary" id="mPrintRec">Print A4</button>
+            <button class="btn btn-primary" id="mPrintRec">🖨 Print</button>
           `,
           onMount: (close) => {
             document.getElementById('mClose').onclick = close;
             document.getElementById('mWaRec').onclick = () => shareOnWhatsApp(t.buyer_mobile, buildBuyerWhatsAppText(firm, t));
-            document.getElementById('mThRec').onclick = () => printThermalReceipt(renderThermalBuyerReceiptHtml(firm, t));
-            document.getElementById('mPrintRec').onclick = () => {
-              document.body.classList.add('printing-modal');
-              window.print();
-              setTimeout(() => document.body.classList.remove('printing-modal'), 300);
-            };
+            document.getElementById('mThRec').onclick = () => printThermalReceipt(renderThermalBuyerReceiptHtml(firm, t), firm);
+            document.getElementById('mPrintRec').onclick = () => printModalReceipt(firm);
           },
         });
       };
@@ -195,14 +191,10 @@ export async function renderTxnHistory(container, { firm, navigate }) {
               <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1</span></div>
             </div>
           `,
-          footerHtml: `<button class="btn btn-secondary" id="erClose">Close</button><button class="btn btn-primary" id="erPrint">Print A4</button>`,
+          footerHtml: `<button class="btn btn-secondary" id="erClose">Close</button><button class="btn btn-primary" id="erPrint">🖨 Print</button>`,
           onMount: (close) => {
             document.getElementById('erClose').onclick = close;
-            document.getElementById('erPrint').onclick = () => {
-              document.body.classList.add('printing-modal');
-              window.print();
-              setTimeout(() => document.body.classList.remove('printing-modal'), 300);
-            };
+            document.getElementById('erPrint').onclick = () => printModalReceipt(firm);
           },
         });
       };

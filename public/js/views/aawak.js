@@ -8,12 +8,14 @@ import {
   showModal,
   attachAutocomplete,
   printThermalReceipt,
+  printModalReceipt,
   shareOnWhatsApp,
   buildAawakWhatsAppText,
   renderThermalAawakHtml,
   getWhatsAppFooter,
   COMPANY_ATTRIBUTION
 } from '../api.js';
+import { getDraftAawakDeductions } from './txnEntry.js';
 
 export async function renderAawak(container, ctx, subTab = 'entry', editAawak = null) {
   let currentTab = subTab || 'entry';
@@ -25,7 +27,7 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
   let adjSearch = '';
   const histQs = new URLSearchParams({ fromDate: histFromDate, toDate: histToDate, search: histSearch }).toString();
   const adjQs = new URLSearchParams({ fromDate: adjFromDate, toDate: adjToDate, search: adjSearch }).toString();
-  const [{ farmers }, { vegetables }, { transporters }, staffRes, pendingData, historyData, adjData] = await Promise.all([
+  let [{ farmers }, { vegetables }, { transporters }, staffRes, pendingData, historyData, adjData] = await Promise.all([
     api.get('/api/farmers?active=1'),
     api.get('/api/vegetables'),
     api.get('/api/transporters?active=1').catch(() => ({ transporters: [] })),
@@ -43,17 +45,28 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
     <div class="tabs no-print" style="margin-bottom:16px;">
       <button class="tab-btn ${currentTab === 'entry' ? 'active' : ''}" data-tab="entry">🚚 Aawak Entry (Arrival)</button>
       <button class="tab-btn ${currentTab === 'history' ? 'active' : ''}" data-tab="history">📋 Aawak History (${(historyData.entries || []).length})</button>
-      <button class="tab-btn ${currentTab === 'pending' ? 'active' : ''}" data-tab="pending">📦 Pending Stock (${(pendingData.pending_lots || []).length})</button>
+      <button class="tab-btn ${currentTab === 'pending' ? 'active' : ''}" id="awkPendingTabBtn" data-tab="pending">📦 Pending Stock (${(pendingData.pending_lots || []).length})</button>
       <button class="tab-btn ${currentTab === 'adjust' ? 'active' : ''}" data-tab="adjust">⚠️ Stock Adjustment</button>
     </div>
     <div id="aawak-tab-body"></div>
   `;
 
+  async function refreshPendingLive() {
+    try {
+      pendingData = await api.get('/api/stock/pending');
+      const tabBtn = container.querySelector('#awkPendingTabBtn');
+      if (tabBtn) tabBtn.textContent = `📦 Pending Stock (${(pendingData.pending_lots || []).length})`;
+    } catch (_) {}
+  }
+
   const bodyEl = container.querySelector('#aawak-tab-body');
   container.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       currentTab = btn.dataset.tab;
       container.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      if (currentTab === 'pending' || currentTab === 'adjust') {
+        await refreshPendingLive();
+      }
       renderCurrentTab();
     });
   });
@@ -99,6 +112,7 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${isEdit ? `<button type="button" class="btn btn-secondary btn-sm" id="awk-cancel-edit">Cancel Edit</button>` : ''}
+            ${(!isEdit && ctx.firm?.mobile_sync_enabled) ? `<button type="button" class="btn btn-secondary btn-sm" id="awk-import-staff-btn">📥 Import Staff Aawak</button>` : ''}
             <button type="button" class="btn btn-secondary btn-sm" id="awk-add-rows">+ Add 5 Rows (F2)</button>
             <button type="button" class="btn btn-primary btn-sm" id="awk-save-btn">${isEdit ? '💾 Update Aawak (Alt+S)' : '💾 Save Aawak (Alt+S)'}</button>
           </div>
@@ -345,6 +359,183 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
     });
     bodyEl.querySelector('#awk-save-btn').addEventListener('click', saveAawak);
 
+    const awkImpBtn = bodyEl.querySelector('#awk-import-staff-btn');
+    if (awkImpBtn) {
+      awkImpBtn.addEventListener('click', async () => {
+        function applyAawakPayloadToGrid(obj) {
+          const entries = Array.isArray(obj) ? obj : (obj.entries || []);
+          let loadedRows = 0;
+          for (const e of entries) {
+            if (e.aawak_date && bodyEl.querySelector('#awk-date')) {
+              bodyEl.querySelector('#awk-date').value = e.aawak_date;
+            }
+            if (e.driver_name && !driverInput.value.trim()) {
+              driverInput.value = e.driver_name;
+            }
+            if (e.vehicle_no && !vehicleInput.value.trim()) {
+              vehicleInput.value = e.vehicle_no;
+            }
+            if (e.rent_paid_by && bodyEl.querySelector('#awk-rent-paid-by')) {
+              const sel = bodyEl.querySelector('#awk-rent-paid-by');
+              if (!Array.from(sel.options).some(o => o.value === e.rent_paid_by)) {
+                const opt = document.createElement('option');
+                opt.value = e.rent_paid_by;
+                opt.textContent = e.rent_paid_by;
+                sel.appendChild(opt);
+              }
+              sel.value = e.rent_paid_by;
+            }
+            for (const it of (e.items || [])) {
+              const fName = String(it.farmer_name || '').trim();
+              const vName = String(it.vegetable_name || '').trim();
+              const bags = Number(it.bags) || 0;
+              const rent = Number(it.rent_per_bag) || 0;
+              const tot = Number(it.total_amount) || Math.round(bags * rent * 100) / 100;
+              const fMatch = farmers.find(f => f.name.toLowerCase() === fName.toLowerCase());
+              const vMatch = activeVegs.find(v => v.name.toLowerCase() === vName.toLowerCase()) || vegetables.find(v => v.name.toLowerCase() === vName.toLowerCase());
+
+              let emptyIdx = rows.findIndex(r => !r.farmer_id && !r.farmer_name && !r.vegetable_name && !(Number(r.bags) > 0));
+              if (emptyIdx < 0) {
+                rows.push({ id: null, farmer_id: '', farmer_name: '', vegetable_id: '', vegetable_name: '', bags: '', rent_per_bag: '', total_amount: '' });
+                emptyIdx = rows.length - 1;
+              }
+              rows[emptyIdx] = {
+                id: null,
+                farmer_id: fMatch ? fMatch.id : '',
+                farmer_name: fMatch ? fMatch.name : fName,
+                vegetable_id: vMatch ? vMatch.id : '',
+                vegetable_name: vMatch ? vMatch.name : vName,
+                bags: bags || '',
+                rent_per_bag: rent || '',
+                total_amount: tot || '',
+              };
+              loadedRows++;
+            }
+          }
+          paintRows();
+          recalcTotals();
+          return loadedRows;
+        }
+
+        const [lanInfo, batchRes] = await Promise.all([
+          api.get('/api/mobile/lan/info').catch(() => ({ urls: [], lan_sync_pin: '123456' })),
+          api.get('/api/mobile/lan/batches?type=aawak').catch(() => ({ batches: [] })),
+        ]);
+
+        showModal({
+          title: '📥 Import Staff Aawak Data (Wi-Fi LAN or File)',
+          wide: true,
+          bodyHtml: `
+            <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <div>
+                  <strong>📡 Same Wi-Fi / LAN Server:</strong>
+                  ${(lanInfo.urls || []).length ? lanInfo.urls.map(u => `<code>${esc(u)}</code>`).join(' | ') : '<code>http://&lt;PC-IP&gt;:5050</code>'}
+                  &nbsp;|&nbsp; <strong>PIN:</strong> <code>${esc(lanInfo.lan_sync_pin || '123456')}</code>
+                </div>
+                <button type="button" class="btn btn-secondary btn-xs" id="awkLanRefreshBtn">🔄 Refresh LAN Inbox</button>
+              </div>
+            </div>
+            <h4 style="margin-bottom:6px;">1. Received via Wi-Fi LAN Inbox</h4>
+            <div class="table-wrap" style="max-height:200px;overflow-y:auto;margin-bottom:16px;">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Received At</th><th>Staff</th><th>Aawak Date</th><th class="num">Entries</th><th class="num">Items</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody id="awkLanBatchBody"></tbody>
+              </table>
+            </div>
+            <h4 style="margin-bottom:6px;">2. Or Import Exported Aawak File (.json)</h4>
+            <div class="form-group">
+              <input type="file" id="awkSyncFile" accept=".json,application/json" />
+            </div>
+            <div id="awkSyncPreview" style="font-size:12.5px;color:#0f172a;margin-top:6px;"></div>
+          `,
+          footerHtml: `<button class="btn btn-secondary" id="awkImpCancel">Close</button><button class="btn btn-primary" id="awkImpLoad" disabled>Import Selected File</button>`,
+          onMount: (close) => {
+            let batches = batchRes.batches || [];
+            const batchBody = document.getElementById('awkLanBatchBody');
+
+            function renderBatches() {
+              batchBody.innerHTML = batches.length === 0
+                ? `<tr><td colspan="7" class="empty-state">No Aawak LAN batches received yet. Push from Staff Mobile App over Wi-Fi.</td></tr>`
+                : batches.map((b, idx) => `
+                  <tr>
+                    <td>${esc(b.received_at)}</td>
+                    <td><strong>${esc(b.staff_name)}</strong></td>
+                    <td>${fmtDate(b.export_date)}</td>
+                    <td class="num">${b.bill_count}</td>
+                    <td class="num">${b.item_count}</td>
+                    <td><span class="badge ${b.status === 'pending' ? 'badge-warning' : 'badge-success'}">${esc(b.status)}</span></td>
+                    <td>
+                      <button type="button" class="btn btn-primary btn-xs awk-lan-load-btn" data-idx="${idx}">Load into Grid</button>
+                      <button type="button" class="btn btn-danger btn-xs awk-lan-del-btn" data-id="${b.id}">Del</button>
+                    </td>
+                  </tr>
+                `).join('');
+
+              batchBody.querySelectorAll('.awk-lan-load-btn').forEach(btn => {
+                btn.onclick = async () => {
+                  const b = batches[Number(btn.dataset.idx)];
+                  const count = applyAawakPayloadToGrid(JSON.parse(b.payload_json));
+                  await api.post(`/api/mobile/lan/batches/${b.id}/mark-imported`, {}).catch(() => {});
+                  close();
+                  toast(`Loaded ${count} Aawak row(s) from ${b.staff_name} via LAN!`, 'success');
+                };
+              });
+              batchBody.querySelectorAll('.awk-lan-del-btn').forEach(btn => {
+                btn.onclick = async () => {
+                  await api.del(`/api/mobile/lan/batches/${btn.dataset.id}`);
+                  batches = (await api.get('/api/mobile/lan/batches?type=aawak')).batches || [];
+                  renderBatches();
+                };
+              });
+            }
+            renderBatches();
+
+            document.getElementById('awkLanRefreshBtn').onclick = async () => {
+              batches = (await api.get('/api/mobile/lan/batches?type=aawak')).batches || [];
+              renderBatches();
+            };
+
+            let parsedJson = null;
+            const fileEl = document.getElementById('awkSyncFile');
+            const prevEl = document.getElementById('awkSyncPreview');
+            const loadBtn = document.getElementById('awkImpLoad');
+            document.getElementById('awkImpCancel').onclick = close;
+
+            fileEl.addEventListener('change', async () => {
+              const f = fileEl.files[0];
+              if (!f) return;
+              try {
+                const obj = JSON.parse(await f.text());
+                const entries = Array.isArray(obj) ? obj : (obj.entries || []);
+                const itemCnt = entries.reduce((s, e) => s + (Array.isArray(e.items) ? e.items.length : 0), 0);
+                if (!itemCnt) {
+                  prevEl.innerHTML = `<span style="color:#dc2626;">No Aawak items found in this file.</span>`;
+                  loadBtn.disabled = true;
+                } else {
+                  parsedJson = obj;
+                  prevEl.innerHTML = `<span class="badge badge-success">Ready: ${entries.length} Aawak entry(s), ${itemCnt} item(s)</span>`;
+                  loadBtn.disabled = false;
+                }
+              } catch (err) {
+                prevEl.innerHTML = `<span style="color:#dc2626;">Invalid file: ${esc(err.message)}</span>`;
+                loadBtn.disabled = true;
+              }
+            });
+
+            loadBtn.onclick = () => {
+              if (!parsedJson) return;
+              const count = applyAawakPayloadToGrid(parsedJson);
+              close();
+              toast(`Imported ${count} Aawak row(s) from file!`, 'success');
+            };
+          }
+        });
+      });
+    }
+
     const onKey = (e) => {
       if (!document.body.contains(bodyEl)) {
         window.removeEventListener('keydown', onKey);
@@ -498,12 +689,8 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
           onMount: (close) => {
             document.getElementById('awkCloseBtn').onclick = close;
             document.getElementById('awkWaBtn').onclick = () => shareOnWhatsApp('', buildAawakWhatsAppText(ctx.firm, entry));
-            document.getElementById('awkThBtn').onclick = () => printThermalReceipt(renderThermalAawakHtml(ctx.firm, entry));
-            document.getElementById('awkA4Btn').onclick = () => {
-              document.body.classList.add('printing-modal');
-              window.addEventListener('afterprint', () => document.body.classList.remove('printing-modal'), { once: true });
-              setTimeout(() => window.print(), 60);
-            };
+            document.getElementById('awkThBtn').onclick = () => printThermalReceipt(renderThermalAawakHtml(ctx.firm, entry), ctx.firm);
+            document.getElementById('awkA4Btn').onclick = () => printModalReceipt(ctx.firm);
           }
         });
       });
@@ -537,11 +724,29 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
   function renderPendingTab() {
     const lots = pendingData.pending_lots || [];
     const summary = pendingData.summary || [];
+    const draft = getDraftAawakDeductions();
+    const hasDraft = draft.totalBags > 0;
+    const draftByDatePair = new Map();
+    if (hasDraft) {
+      for (const l of lots) {
+        const dBags = draft.allocatedByLot.get(l.aawak_item_id) || 0;
+        if (dBags > 0) {
+          const dk = `${l.aawak_date}::${l.farmer_id}::${l.vegetable_id}`;
+          draftByDatePair.set(dk, Math.round(((draftByDatePair.get(dk) || 0) + dBags) * 100) / 100);
+        }
+      }
+    }
 
     bodyEl.innerHTML = `
+      ${hasDraft ? `
+        <div style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span><strong>📝 Live Sawal Grid Draft Active:</strong> ${draft.totalBags} bag(s) entered/imported in Transaction Entry (deductions confirm permanently when you click Save &amp; Review → Confirm).</span>
+        </div>
+      ` : ''}
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
           <div class="card-title">📦 Pending Stock Summary (Farmer + Vegetable)</div>
+          <button class="btn btn-secondary btn-xs" id="awkPendingRefreshBtn">🔄 Refresh Live</button>
         </div>
         <div class="card-body table-wrap">
           <table class="data-table">
@@ -554,20 +759,27 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
                 <th class="num">Sold Bags</th>
                 <th class="num">Adjusted Bags</th>
                 <th class="num">Pending Bags</th>
+                ${hasDraft ? `<th class="num">In Sawal Draft</th><th class="num">Live Balance</th>` : ''}
               </tr>
             </thead>
             <tbody>
-              ${summary.length ? summary.map((s) => `
-                <tr>
-                  <td>${fmtDate(s.aawak_date)}</td>
-                  <td><strong>${esc(s.farmer_name)}</strong></td>
-                  <td>${esc(s.vegetable_name)}</td>
-                  <td class="num">${s.arrived_bags}</td>
-                  <td class="num">${s.sold_bags}</td>
-                  <td class="num">${s.adjusted_bags}</td>
-                  <td class="num"><span class="badge ${s.pending_bags > 0 ? 'badge-warning' : 'badge-success'}">${s.pending_bags}</span></td>
-                </tr>
-              `).join('') : '<tr><td colspan="7" class="empty-state">No pending stock! All arrivals are sold or adjusted.</td></tr>'}
+              ${summary.length ? summary.map((s) => {
+                const dk = `${s.aawak_date}::${s.farmer_id}::${s.vegetable_id}`;
+                const draftBags = hasDraft ? (draftByDatePair.get(dk) || 0) : 0;
+                const liveBal = Math.round((s.pending_bags - draftBags) * 100) / 100;
+                return `
+                  <tr>
+                    <td>${fmtDate(s.aawak_date)}</td>
+                    <td><strong>${esc(s.farmer_name)}</strong></td>
+                    <td>${esc(s.vegetable_name)}</td>
+                    <td class="num">${s.arrived_bags}</td>
+                    <td class="num">${s.sold_bags}</td>
+                    <td class="num">${s.adjusted_bags}</td>
+                    <td class="num"><span class="badge ${s.pending_bags > 0 ? 'badge-warning' : 'badge-success'}">${s.pending_bags}</span></td>
+                    ${hasDraft ? `<td class="num">${draftBags || '—'}</td><td class="num"><strong>${liveBal}</strong></td>` : ''}
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="${hasDraft ? 9 : 7}" class="empty-state">No pending stock! All arrivals are sold or adjusted.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -590,39 +802,51 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
                 <th class="num">Sold</th>
                 <th class="num">Adj.</th>
                 <th class="num">Pending</th>
+                ${hasDraft ? `<th class="num">In Draft</th><th class="num">Live</th>` : ''}
                 <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              ${lots.length ? lots.map((l) => `
-                <tr>
-                  <td><strong>${esc(l.aawak_no)}</strong></td>
-                  <td>${fmtDate(l.aawak_date)}</td>
-                  <td>${esc(l.driver_name || '—')} ${l.vehicle_no ? `(${esc(l.vehicle_no)})` : ''}</td>
-                  <td><strong>${esc(l.farmer_name)}</strong></td>
-                  <td>${esc(l.vegetable_name)}</td>
-                  <td class="num">${l.arrived_bags}</td>
-                  <td class="num">${l.sold_bags}</td>
-                  <td class="num">${l.adjusted_bags}</td>
-                  <td class="num"><strong style="color:#d97706;">${l.pending_bags}</strong></td>
-                  <td>
-                    <button class="btn btn-primary btn-xs sell-in-sawal"
-                      data-item-id="${l.aawak_item_id}"
-                      data-farmer-id="${l.farmer_id}"
-                      data-farmer-name="${esc(l.farmer_name)}"
-                      data-veg-id="${l.vegetable_id}"
-                      data-veg-name="${esc(l.vegetable_name)}"
-                      data-unit="${esc(l.vegetable_unit || 'Qty')}"
-                      data-bags="${l.pending_bags}"
-                      data-rent="${l.rent_per_bag || 0}">Sell in Sawal →</button>
-                  </td>
-                </tr>
-              `).join('') : '<tr><td colspan="10" class="empty-state">No pending Aawak lots.</td></tr>'}
+              ${lots.length ? lots.map((l) => {
+                const draftLotBags = hasDraft ? (draft.allocatedByLot.get(l.aawak_item_id) || 0) : 0;
+                const liveLotBal = Math.round((l.pending_bags - draftLotBags) * 100) / 100;
+                return `
+                  <tr>
+                    <td><strong>${esc(l.aawak_no)}</strong></td>
+                    <td>${fmtDate(l.aawak_date)}</td>
+                    <td>${esc(l.driver_name || '—')} ${l.vehicle_no ? `(${esc(l.vehicle_no)})` : ''}</td>
+                    <td><strong>${esc(l.farmer_name)}</strong></td>
+                    <td>${esc(l.vegetable_name)}</td>
+                    <td class="num">${l.arrived_bags}</td>
+                    <td class="num">${l.sold_bags}</td>
+                    <td class="num">${l.adjusted_bags}</td>
+                    <td class="num"><strong style="color:#d97706;">${l.pending_bags}</strong></td>
+                    ${hasDraft ? `<td class="num">${draftLotBags || '—'}</td><td class="num"><strong>${liveLotBal}</strong></td>` : ''}
+                    <td>
+                      <button class="btn btn-primary btn-xs sell-in-sawal"
+                        data-item-id="${l.aawak_item_id}"
+                        data-farmer-id="${l.farmer_id}"
+                        data-farmer-name="${esc(l.farmer_name)}"
+                        data-veg-id="${l.vegetable_id}"
+                        data-veg-name="${esc(l.vegetable_name)}"
+                        data-unit="${esc(l.vegetable_unit || 'Qty')}"
+                        data-bags="${liveLotBal > 0 ? liveLotBal : l.pending_bags}"
+                        data-rent="${l.rent_per_bag || 0}">Sell in Sawal →</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="${hasDraft ? 12 : 10}" class="empty-state">No pending Aawak lots.</td></tr>`}
             </tbody>
           </table>
         </div>
       </div>
     `;
+
+    bodyEl.querySelector('#awkPendingRefreshBtn')?.addEventListener('click', async () => {
+      await refreshPendingLive();
+      renderPendingTab();
+      toast('Pending Stock refreshed live', 'info');
+    });
 
     bodyEl.querySelectorAll('.sell-in-sawal').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -964,12 +1188,8 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
           onMount: (close) => {
             document.getElementById('adjCloseBtn').onclick = close;
             document.getElementById('adjWaBtn').onclick = () => shareOnWhatsApp(a.farmer_mobile || '', waMsg);
-            document.getElementById('adjThBtn').onclick = () => printThermalReceipt(thermalHtml);
-            document.getElementById('adjA4Btn').onclick = () => {
-              document.body.classList.add('printing-modal');
-              window.addEventListener('afterprint', () => document.body.classList.remove('printing-modal'), { once: true });
-              setTimeout(() => window.print(), 60);
-            };
+            document.getElementById('adjThBtn').onclick = () => printThermalReceipt(thermalHtml, ctx.firm);
+            document.getElementById('adjA4Btn').onclick = () => printModalReceipt(ctx.firm);
           }
         });
       });

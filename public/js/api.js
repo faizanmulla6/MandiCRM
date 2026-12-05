@@ -383,7 +383,196 @@ export function attachAutocomplete(inputEl, itemsFn, onSelect) {
   }
 }
 
-export function printThermalReceipt(innerHtml) {
+export function getFirmPrintConfig(firm) {
+  const f = firm || {};
+  const validSizes = ['A4', 'A5', 'A6', 'A7', '4x6', '5x7', '80mm', '57mm', 'custom'];
+  const pageSize = validSizes.includes(f.print_page_size) ? f.print_page_size : 'A4';
+  const orientation = f.print_orientation === 'landscape' ? 'landscape' : 'portrait';
+  const isThermal = pageSize === '80mm' || pageSize === '57mm';
+  const defaultMargin = isThermal ? '2mm' : ((pageSize === 'A7' || pageSize === 'A6' || pageSize === '4x6') ? '4mm' : (pageSize === 'A5' || pageSize === '5x7') ? '6mm' : '8mm');
+  return {
+    pageSize,
+    orientation,
+    isThermal,
+    margin: f.print_margin || defaultMargin,
+    fontScale: Number(f.print_font_scale) || 100,
+    showLogo: f.print_show_logo !== undefined ? Boolean(f.print_show_logo) : true,
+    defaultPrinterName: f.default_printer_name || '',
+    customWidthMm: Number(f.print_custom_width_mm) || 210,
+    customHeightMm: Number(f.print_custom_height_mm) || 297,
+  };
+}
+
+function getSheetDimensionsMm(cfg) {
+  const map = {
+    A4: [210, 297],
+    A5: [148, 210],
+    A6: [105, 148],
+    A7: [74, 105],
+    '4x6': [101.6, 152.4],
+    '5x7': [127, 177.8],
+    custom: [Number(cfg.customWidthMm) || 210, Number(cfg.customHeightMm) || 297],
+  };
+  const [w, h] = map[cfg.pageSize] || map.A4;
+  return cfg.orientation === 'landscape' ? { widthMm: Math.max(w, h), heightMm: Math.min(w, h) } : { widthMm: w, heightMm: h };
+}
+
+export function ensureLedgerSpacersForPrint() {
+  document.querySelectorAll('table.mandi-table').forEach((tbl) => {
+    const tbody = tbl.querySelector('tbody');
+    if (!tbody || tbody.querySelector('tr.spacer-row')) return;
+    const ths = tbl.querySelectorAll('thead tr:first-child th');
+    const colCount = ths.length || (tbody.querySelector('tr')?.children.length || 5);
+    const tr = document.createElement('tr');
+    tr.className = 'spacer-row auto-ledger-spacer';
+    for (let i = 0; i < colCount; i++) {
+      tr.appendChild(document.createElement('td'));
+    }
+    const totalRow = tbody.querySelector('tr.total-row');
+    if (totalRow) tbody.insertBefore(tr, totalRow);
+    else tbody.appendChild(tr);
+  });
+}
+
+export function applyGlobalPrintStyles(firm, overrideCfg = null) {
+  const cfg = { ...getFirmPrintConfig(firm), ...(overrideCfg || {}) };
+  cfg.isThermal = cfg.pageSize === '80mm' || cfg.pageSize === '57mm';
+  let styleEl = document.getElementById('globalPrintPageStyle');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'globalPrintPageStyle';
+    document.head.appendChild(styleEl);
+  }
+  const scale = Math.max(0.6, Math.min(1.5, (Number(cfg.fontScale) || 100) / 100));
+  const marginNumMm = parseFloat(cfg.margin) || 0;
+  const dims = getSheetDimensionsMm(cfg);
+  let sizeCss;
+  if (cfg.isThermal) {
+    sizeCss = `${cfg.pageSize} auto`;
+  } else if (cfg.pageSize === '4x6') {
+    sizeCss = cfg.orientation === 'landscape' ? '6in 4in' : '4in 6in';
+  } else if (cfg.pageSize === '5x7') {
+    sizeCss = cfg.orientation === 'landscape' ? '7in 5in' : '5in 7in';
+  } else if (cfg.pageSize === 'custom') {
+    sizeCss = `${dims.widthMm}mm ${dims.heightMm}mm`;
+  } else {
+    sizeCss = `${cfg.pageSize} ${cfg.orientation}`;
+  }
+  const printableHeightMm = Math.max(40, Math.round((dims.heightMm - marginNumMm * 2 - 4) * 10) / 10);
+
+  let layoutCss = '';
+  if (cfg.pageSize === '57mm') {
+    layoutCss = `
+      .mandi-bill-wrap { display: block !important; min-height: 0 !important; }
+      .mandi-bill { display: block !important; min-height: 0 !important; height: auto !important; width: 52mm !important; max-width: 52mm !important; border: none !important; padding: 1.5mm 0.5mm !important; font-family: 'Courier New', monospace !important; font-size: ${Math.round(9 * scale)}px !important; }
+      .mandi-bill-top { padding-bottom: 4px !important; margin-bottom: 4px !important; }
+      .mandi-bill-logo-wrap { display: none !important; }
+      .mandi-bill-brand h2 { font-size: ${Math.round(11 * scale)}px !important; }
+      .mandi-bill-brand .sub, .mandi-bill-brand .cat { font-size: ${Math.round(8.5 * scale)}px !important; }
+      .mandi-meta-row { flex-direction: column !important; gap: 2px !important; font-size: ${Math.round(8.5 * scale)}px !important; margin-bottom: 4px !important; }
+      .mandi-table th, .mandi-table td { padding: 1.5px 2px !important; font-size: ${Math.round(8.5 * scale)}px !important; }
+      .mandi-table tr.spacer-row { display: none !important; }
+      .mandi-summary-grid { grid-template-columns: 1fr !important; margin-top: 0 !important; }
+      .mandi-summary-box:first-child { border-right: none !important; border-bottom: 1px solid #1e293b !important; }
+      .mandi-summary-box { font-size: ${Math.round(8.5 * scale)}px !important; padding: 3px 4px !important; }
+      .mandi-terms, .mandi-bill-footer { font-size: ${Math.round(7.5 * scale)}px !important; }
+      .thermal-receipt { width: 53mm !important; max-width: 53mm !important; font-size: ${Math.round(10 * scale)}px !important; }
+    `;
+  } else if (cfg.pageSize === '80mm') {
+    layoutCss = `
+      .mandi-bill-wrap { display: block !important; min-height: 0 !important; }
+      .mandi-bill { display: block !important; min-height: 0 !important; height: auto !important; width: 74mm !important; max-width: 74mm !important; border: none !important; padding: 2mm 1mm !important; font-family: 'Courier New', monospace !important; font-size: ${Math.round(10.5 * scale)}px !important; }
+      .mandi-bill-top { padding-bottom: 4px !important; margin-bottom: 5px !important; }
+      .mandi-bill-logo-wrap { display: ${cfg.showLogo ? 'flex' : 'none'} !important; width: 32px !important; }
+      .mandi-bill-logo { width: 28px !important; height: 28px !important; }
+      .mandi-bill-brand h2 { font-size: ${Math.round(13 * scale)}px !important; }
+      .mandi-bill-brand .sub, .mandi-bill-brand .cat { font-size: ${Math.round(9.5 * scale)}px !important; }
+      .mandi-meta-row { flex-direction: column !important; gap: 2px !important; font-size: ${Math.round(10 * scale)}px !important; margin-bottom: 5px !important; }
+      .mandi-table th, .mandi-table td { padding: 2px 3px !important; font-size: ${Math.round(9.5 * scale)}px !important; }
+      .mandi-table tr.spacer-row { display: none !important; }
+      .mandi-summary-grid { grid-template-columns: 1fr !important; margin-top: 0 !important; }
+      .mandi-summary-box:first-child { border-right: none !important; border-bottom: 1px solid #1e293b !important; }
+      .mandi-summary-box { font-size: ${Math.round(10 * scale)}px !important; padding: 4px 6px !important; }
+      .mandi-terms, .mandi-bill-footer { font-size: ${Math.round(8.5 * scale)}px !important; }
+      .thermal-receipt { width: 76mm !important; max-width: 76mm !important; font-size: ${Math.round(11.5 * scale)}px !important; }
+    `;
+  } else {
+    // Sheet sizes: A4, A5, A6, A7, 4x6, 5x7, and Custom — expand vertically to fill full printable sheet height with ledger grid lines
+    const isSmall = cfg.pageSize === 'A7' || cfg.pageSize === 'A6' || cfg.pageSize === '4x6' || (cfg.pageSize === 'custom' && dims.widthMm < 120);
+    const isMedium = cfg.pageSize === 'A5' || cfg.pageSize === '5x7' || (cfg.pageSize === 'custom' && dims.widthMm >= 120 && dims.widthMm < 185);
+    const baseFont = cfg.pageSize === 'A7' ? 9 : ((cfg.pageSize === 'A6' || cfg.pageSize === '4x6') ? 10.5 : (isMedium ? 12 : 14));
+    const headFont = cfg.pageSize === 'A7' ? 12 : ((cfg.pageSize === 'A6' || cfg.pageSize === '4x6') ? 14.5 : (isMedium ? 17 : 21));
+    const padCell = cfg.pageSize === 'A7' ? '2px 4px' : ((cfg.pageSize === 'A6' || cfg.pageSize === '4x6') ? '3px 5px' : (isMedium ? '4px 6px' : '6px 8px'));
+    const padBill = cfg.pageSize === 'A7' ? '6px 8px' : ((cfg.pageSize === 'A6' || cfg.pageSize === '4x6') ? '8px 10px' : (isMedium ? '12px 14px' : '16px 20px'));
+    const logoSize = cfg.pageSize === 'A7' ? 26 : ((cfg.pageSize === 'A6' || cfg.pageSize === '4x6') ? 34 : (isMedium ? 44 : 56));
+    const twoColSummary = (!isSmall || cfg.orientation === 'landscape') ? '1fr 1fr' : '1fr';
+
+    layoutCss = `
+      .mandi-bill-wrap {
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: ${printableHeightMm}mm !important;
+      }
+      .mandi-bill {
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        flex: 1 1 auto !important;
+        width: 100% !important;
+        min-height: ${printableHeightMm}mm !important;
+        box-sizing: border-box !important;
+        padding: ${padBill} !important;
+        margin: 0 !important;
+        font-size: ${Math.round(baseFont * scale)}px !important;
+      }
+      .mandi-bill-top, .mandi-meta-row, .mandi-summary-grid, .mandi-terms, .mandi-bill-footer { flex: 0 0 auto !important; }
+      .mandi-bill-logo-wrap { display: ${cfg.showLogo ? 'flex' : 'none'} !important; width: ${logoSize + 10}px !important; }
+      .mandi-bill-logo { width: ${logoSize}px !important; height: ${logoSize}px !important; }
+      .mandi-bill-brand h2 { font-size: ${Math.round(headFont * scale)}px !important; }
+      .mandi-bill-brand .sub, .mandi-bill-brand .cat { font-size: ${Math.round((baseFont - 1) * scale)}px !important; }
+      .mandi-meta-row { font-size: ${Math.round(baseFont * scale)}px !important; margin-bottom: ${isSmall ? 5 : 10}px !important; }
+      .mandi-table {
+        flex: 1 1 auto !important;
+        width: 100% !important;
+        height: 100% !important;
+        border-collapse: collapse !important;
+      }
+      .mandi-table th, .mandi-table td { padding: ${padCell} !important; font-size: ${Math.round((baseFont - 0.5) * scale)}px !important; }
+      .mandi-table thead tr, .mandi-table tr.item-row, .mandi-table tr.total-row { height: 1px !important; }
+      .mandi-table tr.spacer-row { height: 100% !important; }
+      .mandi-table tr.spacer-row td { height: auto !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+      .mandi-summary-grid { margin-top: 0 !important; grid-template-columns: ${twoColSummary} !important; }
+      .mandi-summary-box { font-size: ${Math.round((baseFont - 0.5) * scale)}px !important; padding: ${padCell} !important; }
+      .mandi-terms, .mandi-bill-footer { font-size: ${Math.round(Math.max(8, baseFont - 2) * scale)}px !important; }
+    `;
+  }
+
+  styleEl.textContent = `
+    @media print {
+      @page { size: ${sizeCss}; margin: ${cfg.margin}; }
+      ${layoutCss}
+    }
+  `;
+  return cfg;
+}
+
+export function printModalReceipt(firm = null) {
+  if (firm) applyGlobalPrintStyles(firm);
+  ensureLedgerSpacersForPrint();
+  document.body.classList.add('printing-modal');
+  const cleanup = () => {
+    document.body.classList.remove('printing-modal');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => window.print(), 70);
+  setTimeout(() => document.body.classList.remove('printing-modal'), 2000);
+}
+
+export function printThermalReceipt(innerHtml, firm = null) {
+  const cfg = getFirmPrintConfig(firm);
+  const thermalSize = cfg.pageSize === '57mm' ? '57mm' : '80mm';
+  applyGlobalPrintStyles({ ...(firm || {}), print_page_size: thermalSize, print_margin: '2mm' });
   let host = document.getElementById('thermal-print-area');
   if (!host) {
     host = document.createElement('div');
@@ -396,6 +585,7 @@ export function printThermalReceipt(innerHtml) {
     document.body.classList.remove('printing-thermal');
     host.innerHTML = '';
     window.removeEventListener('afterprint', cleanup);
+    if (firm) applyGlobalPrintStyles(firm);
   };
   window.addEventListener('afterprint', cleanup);
   setTimeout(() => window.print(), 80);

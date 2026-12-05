@@ -1,29 +1,253 @@
 import { api, fmtINR, fmtNum, fmtDate, round2, todayISO, esc, toast, showModal, attachAutocomplete, COMPANY_ATTRIBUTION } from '../api.js';
 
 function parseQtyExpr(raw) {
-  const s = String(raw ?? '').trim();
+  const s = String(raw ?? '').trim().replace(/×/g, '*').replace(/\s+/g, '');
   if (!s) return 0;
-  if (s.includes('+')) {
-    return s.split('+').reduce((sum, p) => {
-      const n = Number(p.trim());
-      return sum + (Number.isFinite(n) && n >= 0 ? n : 0);
+  if (s.includes('+') || s.includes('*')) {
+    return s.split('+').reduce((sum, part) => {
+      if (!part) return sum;
+      const prod = part.split('*').reduce((p, m) => {
+        if (!m) return p;
+        const n = Number(m);
+        return p * (Number.isFinite(n) && n >= 0 ? n : 0);
+      }, 1);
+      return sum + prod;
     }, 0);
   }
   const n = Number(s);
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
 // Persist unsaved New Transaction draft across tab navigation
 let draftEntry = null;
+let cachedPendingLotsForDraft = [];
+
+function pairKey(farmerName, vegName) {
+  return `${String(farmerName || '').trim().toLowerCase()}::${String(vegName || '').trim().toLowerCase()}`;
+}
+
+export function computeLiveAawakAllocations(rows, lots, existingTxn = null, txnDate = '') {
+  const savedByLot = new Map();
+  if (existingTxn && existingTxn.items) {
+    for (const it of existingTxn.items) {
+      const allocs = Array.isArray(it.aawak_allocations) && it.aawak_allocations.length
+        ? it.aawak_allocations
+        : (it.aawak_item_id ? [{ aawak_item_id: it.aawak_item_id, bags: Number(it.bags) || 0 }] : []);
+      for (const al of allocs) {
+        if (al.aawak_item_id && Number(al.bags) > 0) {
+          savedByLot.set(al.aawak_item_id, round2((savedByLot.get(al.aawak_item_id) || 0) + Number(al.bags)));
+        }
+      }
+    }
+  }
+
+  // Sort FIFO: earliest aawak_date, earliest entry_seq, lowest aawak_item_id
+  const fifoLots = [...(lots || [])]
+    .map(l => ({
+      ...l,
+      sim_pending: round2((Number(l.pending_bags) || 0) + (savedByLot.get(l.aawak_item_id) || 0)),
+    }))
+    .filter(l => l.sim_pending > 0)
+    .sort((a, b) =>
+      String(a.aawak_date || '').localeCompare(String(b.aawak_date || '')) ||
+      ((Number(a.entry_seq) || 0) - (Number(b.entry_seq) || 0)) ||
+      ((Number(a.aawak_item_id) || 0) - (Number(b.aawak_item_id) || 0))
+    );
+
+  const byId = new Map(fifoLots.map(l => [l.aawak_item_id, l]));
+  const totalInitialByPair = new Map();
+  for (const l of fifoLots) {
+    const k = pairKey(l.farmer_name, l.vegetable_name);
+    totalInitialByPair.set(k, round2((totalInitialByPair.get(k) || 0) + l.sim_pending));
+  }
+
+  const remainingByPairNow = () => {
+    const m = new Map();
+    for (const l of fifoLots) {
+      if (l.sim_pending > 0) {
+        const k = pairKey(l.farmer_name, l.vegetable_name);
+        m.set(k, round2((m.get(k) || 0) + l.sim_pending));
+      }
+    }
+    return m;
+  };
+
+  const rowResults = rows.map(() => ({
+    availBefore: 0,
+    totalAvailForPair: 0,
+    enteredBags: 0,
+    allocatedBags: 0,
+    shortageBags: 0,
+    isWarn: false,
+    allocs: [],
+    estRent: 0,
+  }));
+
+  const deductFifo = (r, res, startRem) => {
+    let rem = startRem;
+    const f = String(r.farmer_name || '').trim().toLowerCase();
+    const v = String(r.vegetable_name || '').trim().toLowerCase();
+    const sType = String(r.stock_type || '').toLowerCase();
+    const matching = fifoLots.filter(l =>
+      l.sim_pending > 0 &&
+      String(l.farmer_name || '').trim().toLowerCase() === f &&
+      String(l.vegetable_name || '').trim().toLowerCase() === v
+    );
+    let ordered = matching;
+    if (txnDate && sType === 'shillak') {
+      ordered = [
+        ...matching.filter(l => String(l.aawak_date || '') < txnDate),
+        ...matching.filter(l => String(l.aawak_date || '') >= txnDate),
+      ];
+    } else if (txnDate && sType === 'fresh') {
+      ordered = [
+        ...matching.filter(l => String(l.aawak_date || '') >= txnDate),
+        ...matching.filter(l => String(l.aawak_date || '') < txnDate),
+      ];
+    }
+    for (const l of ordered) {
+      if (rem <= 0) break;
+      const take = round2(Math.min(rem, l.sim_pending));
+      if (take > 0) {
+        l.sim_pending = round2(l.sim_pending - take);
+        rem = round2(rem - take);
+        res.allocatedBags = round2(res.allocatedBags + take);
+        res.allocs.push({ aawak_item_id: l.aawak_item_id, bags: take, rent_per_bag: Number(l.rent_per_bag) || 0 });
+        res.estRent = round2(res.estRent + round2(take * (Number(l.rent_per_bag) || 0)));
+      }
+    }
+    return rem;
+  };
+
+  // Pass 1: Explicit aawak_item_id rows
+  rows.forEach((r, idx) => {
+    const f = String(r.farmer_name || '').trim();
+    const v = String(r.vegetable_name || '').trim();
+    const entered = round2(Number(r.bags) || 0);
+    if (!f || !v || !r.aawak_item_id || entered <= 0) return;
+    const k = pairKey(f, v);
+    const totalInit = totalInitialByPair.get(k) || 0;
+    const availMap = remainingByPairNow();
+    const availBefore = availMap.get(k) || 0;
+    const res = rowResults[idx];
+    res.totalAvailForPair = totalInit;
+    res.availBefore = availBefore;
+    res.enteredBags = entered;
+
+    let rem = entered;
+    const expLot = byId.get(r.aawak_item_id);
+    if (expLot && expLot.sim_pending > 0) {
+      const take = round2(Math.min(rem, expLot.sim_pending));
+      expLot.sim_pending = round2(expLot.sim_pending - take);
+      rem = round2(rem - take);
+      res.allocatedBags = round2(res.allocatedBags + take);
+      res.allocs.push({ aawak_item_id: expLot.aawak_item_id, bags: take, rent_per_bag: Number(expLot.rent_per_bag) || 0 });
+      res.estRent = round2(res.estRent + round2(take * (Number(expLot.rent_per_bag) || 0)));
+    }
+    if (rem > 0) rem = deductFifo(r, res, rem);
+    res.shortageBags = rem;
+  });
+
+  // Pass 2: Entered or imported rows without explicit aawak_item_id (FIFO match)
+  rows.forEach((r, idx) => {
+    const f = String(r.farmer_name || '').trim();
+    const v = String(r.vegetable_name || '').trim();
+    const entered = round2(Number(r.bags) || 0);
+    const hasQtyOrBags = entered > 0 || parseQtyExpr(r.qty) > 0;
+    if (!f || !v || !hasQtyOrBags || r.aawak_item_id) return;
+    const k = pairKey(f, v);
+    const totalInit = totalInitialByPair.get(k) || 0;
+    const availMap = remainingByPairNow();
+    const availBefore = availMap.get(k) || 0;
+    const res = rowResults[idx];
+    res.totalAvailForPair = totalInit;
+    res.availBefore = availBefore;
+    res.enteredBags = entered;
+
+    if (entered > 0) {
+      res.shortageBags = deductFifo(r, res, entered);
+    }
+  });
+
+  // Mark warnings & summarize pairs + per-lot draft deductions
+  const gridByPair = new Map();
+  const allocatedByLot = new Map();
+  const allocatedByPair = new Map();
+
+  rows.forEach((r, idx) => {
+    const f = String(r.farmer_name || '').trim();
+    const v = String(r.vegetable_name || '').trim();
+    const entered = round2(Number(r.bags) || 0);
+    const hasQtyOrBags = entered > 0 || parseQtyExpr(r.qty) > 0;
+    if (!f || !v || !hasQtyOrBags) return;
+    const k = pairKey(f, v);
+    const prev = gridByPair.get(k) || {
+      key: k,
+      farmer_name: f,
+      vegetable_name: v,
+      pending: totalInitialByPair.get(k) || 0,
+      entered: 0,
+      allocated: 0,
+    };
+    prev.entered = round2(prev.entered + entered);
+    prev.allocated = round2(prev.allocated + rowResults[idx].allocatedBags);
+    gridByPair.set(k, prev);
+
+    for (const al of rowResults[idx].allocs) {
+      allocatedByLot.set(al.aawak_item_id, round2((allocatedByLot.get(al.aawak_item_id) || 0) + al.bags));
+      allocatedByPair.set(k, round2((allocatedByPair.get(k) || 0) + al.bags));
+    }
+  });
+
+  rows.forEach((r, idx) => {
+    const f = String(r.farmer_name || '').trim();
+    const v = String(r.vegetable_name || '').trim();
+    const entered = round2(Number(r.bags) || 0);
+    const hasQtyOrBags = entered > 0 || parseQtyExpr(r.qty) > 0;
+    if (!f || !v || !hasQtyOrBags) return;
+    const res = rowResults[idx];
+    const k = pairKey(f, v);
+    res.totalAvailForPair = totalInitialByPair.get(k) || 0;
+    const pairInfo = gridByPair.get(k);
+    res.totalEnteredForPair = pairInfo ? pairInfo.entered : entered;
+    res.isWarn = res.totalAvailForPair <= 0 || entered > res.availBefore;
+  });
+
+  return { rowResults, fifoLots, gridByPair, allocatedByLot, allocatedByPair };
+}
+
+export function getDraftAawakDeductions() {
+  if (!draftEntry || !Array.isArray(draftEntry.rows)) {
+    return { totalBags: 0, allocatedByLot: new Map(), allocatedByPair: new Map(), gridByPair: new Map() };
+  }
+  const sim = computeLiveAawakAllocations(draftEntry.rows, cachedPendingLotsForDraft, null);
+  let totalBags = 0;
+  sim.gridByPair.forEach(p => { totalBags = round2(totalBags + p.entered); });
+  return { totalBags, allocatedByLot: sim.allocatedByLot, allocatedByPair: sim.allocatedByPair, gridByPair: sim.gridByPair };
+}
 
 export async function renderTxnEntry(container, { firm, editTxnId = null, navigate, user }) {
-  const [{ farmers }, { buyers }, { vegetables }, { hamali_rates }, staffRes] = await Promise.all([
+  const [{ farmers }, { buyers }, { vegetables }, { hamali_rates }, staffRes, pendingRes] = await Promise.all([
     api.get('/api/farmers?active=1'),
     api.get('/api/buyers?active=1'),
     api.get('/api/vegetables'),
     api.get('/api/hamali'),
     api.get('/api/users/active-names').catch(() => ({ users: [] })),
+    api.get('/api/stock/pending').catch(() => ({ lots: [], pending_lots: [] })),
   ]);
+  let allAawakLots = pendingRes.lots || pendingRes.pending_lots || [];
+  cachedPendingLotsForDraft = allAawakLots;
+  const pendingStockByPair = new Map();
+  function rebuildPendingByPair() {
+    pendingStockByPair.clear();
+    for (const l of allAawakLots) {
+      if ((Number(l.pending_bags) || 0) > 0) {
+        const k = pairKey(l.farmer_name, l.vegetable_name);
+        pendingStockByPair.set(k, round2((pendingStockByPair.get(k) || 0) + (Number(l.pending_bags) || 0)));
+      }
+    }
+  }
+  rebuildPendingByPair();
   const staffUsers = staffRes.users || [];
   const defaultStaffName = user?.full_name || user?.username || '';
   const staffOptions = Array.from(new Set([
@@ -162,6 +386,7 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <span class="badge badge-indigo" id="txnIdBadge" style="font-size:13px;padding:5px 12px;">${esc(nextPreview.txnNo)}</span>
+          ${firm?.mobile_sync_enabled ? `<button class="btn btn-secondary btn-sm" id="importStaffBtn" title="Import JSON/CSV exported from Staff Mobile App">📥 Import Staff Data</button>` : ''}
           <button class="btn btn-secondary btn-sm" id="loadAawakBtn" title="Alt+L">📦 Load Pending Aawak</button>
           ${existingTxn ? `<button class="btn btn-secondary btn-sm" id="cancelEditBtn">Cancel Edit</button>` : ''}
         </div>
@@ -178,7 +403,7 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
         </div>
         <div class="form-group">
           <label>Default Commission (%)</label>
-          <input type="number" step="0.1" id="defaultCommInput" value="${defaultCommPct}">
+          <input type="number" min="0" step="0.1" id="defaultCommInput" value="${defaultCommPct}">
         </div>
         <div class="form-group">
           <label>Notes (Optional)</label>
@@ -188,6 +413,7 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
     </div>
 
     <div class="txn-grid-wrap">
+      <div class="aawak-live-bar" id="aawakLiveCheckBar" style="display:none;"></div>
       <table class="entry-table" id="entryTable">
         <thead>
           <tr>
@@ -352,6 +578,70 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
     document.getElementById('ftComm').textContent = fmtINR(comm);
     document.getElementById('ftHamali').textContent = fmtINR(hamali);
     document.getElementById('ftTotal').textContent = fmtINR(total);
+    updateStockWarnings();
+  }
+
+  function updateStockWarnings() {
+    if (!tbody) return;
+    cachedPendingLotsForDraft = allAawakLots;
+    const curTxnDate = document.getElementById('txnDate')?.value || initialDate;
+    const sim = computeLiveAawakAllocations(rowsState, allAawakLots, existingTxn, curTxnDate);
+
+    rowsState.forEach((r, idx) => {
+      const tr = tbody.children[idx];
+      if (!tr) return;
+      const f = (r.farmer_name || '').trim();
+      const v = (r.vegetable_name || '').trim();
+      const hasQtyOrBags = (Number(r.bags) || 0) > 0 || parseQtyExpr(r.qty) > 0;
+      const info = sim.rowResults[idx];
+      if (f && v && hasQtyOrBags && info) {
+        tr.classList.toggle('row-stock-warn', info.isWarn);
+        if (info.totalAvailForPair <= 0) {
+          tr.title = `Not found in Aawak Stock Book (${f} - ${v}) | Available: 0 bags, Entered: ${info.enteredBags} bags`;
+        } else if (info.isWarn) {
+          tr.title = `Exceeds Aawak pending stock (${f} - ${v}) | Available: ${info.availBefore} bags (Aawak Total: ${info.totalAvailForPair}), Entered: ${info.enteredBags} bags (Grid Total: ${info.totalEnteredForPair})`;
+        } else {
+          tr.title = '';
+        }
+      } else {
+        tr.classList.remove('row-stock-warn');
+        tr.title = '';
+      }
+    });
+
+    const bar = document.getElementById('aawakLiveCheckBar');
+    if (bar) {
+      const visiblePairs = Array.from(sim.gridByPair.values()).filter((p) => {
+        const rem = round2(p.pending - p.entered);
+        return !(p.pending > 0 && rem === 0);
+      });
+      if (!visiblePairs.length) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+      } else {
+        bar.style.display = 'flex';
+        bar.innerHTML = `
+          <span style="font-weight:700;color:#334155;">📦 Live Aawak Stock:</span>
+          ${visiblePairs.map((p) => {
+            const rem = round2(p.pending - p.entered);
+            const isBad = p.pending <= 0 || rem < 0;
+            return `<span class="${isBad ? 'aawak-pill-warn' : 'aawak-pill-ok'}" title="Aawak Pending: ${p.pending} | Grid Entered: ${p.entered} | Live Balance: ${rem}">${esc(p.farmer_name)} • ${esc(p.vegetable_name)}: Avail ${p.pending} − ${p.entered} = ${rem >= 0 ? rem : `Short ${Math.abs(rem)}`}</span>`;
+          }).join('')}
+        `;
+      }
+    }
+    return sim;
+  }
+
+  async function refreshPendingStock(showToastMsg = false) {
+    try {
+      const fresh = await api.get('/api/stock/pending');
+      allAawakLots = fresh.lots || fresh.pending_lots || [];
+      cachedPendingLotsForDraft = allAawakLots;
+      rebuildPendingByPair();
+      updateStockWarnings();
+      if (showToastMsg) toast('Aawak Stock Book refreshed live', 'info');
+    } catch (_) {}
   }
 
   function appendRows(startIdx, count) {
@@ -445,6 +735,10 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
         farmerIn,
         () => farmers.map(f => ({ id: f.id, label: f.name, sub: f.village || f.mobile_no })),
         (item) => {
+          if (r.farmer_id !== item.id) {
+            r.aawak_item_id = null;
+            r.aawak_rent_per_bag = 0;
+          }
           r.farmer_id = item.id;
           r.farmer_name = item.label;
           if (!r.buyer_id && !r.buyer_name && defaultBuyer) {
@@ -452,6 +746,7 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
             r.buyer_name = defaultBuyer.label;
             buyerIn.value = defaultBuyer.label;
           }
+          updateStockWarnings();
           saveDraft();
           vegIn.focus();
         }
@@ -461,7 +756,12 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
         const val = farmerIn.value.trim();
         r.farmer_name = farmerIn.value;
         const match = farmers.find(f => f.name.toLowerCase() === val.toLowerCase());
-        r.farmer_id = match ? match.id : null;
+        const newFid = match ? match.id : null;
+        if (r.farmer_id !== newFid) {
+          r.aawak_item_id = null;
+          r.aawak_rent_per_bag = 0;
+        }
+        r.farmer_id = newFid;
         if (val && !r.buyer_id && !r.buyer_name && defaultBuyer) {
           r.buyer_id = defaultBuyer.id;
           r.buyer_name = defaultBuyer.label;
@@ -498,6 +798,10 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
         () => activeVegs.map(v => ({ id: v.id, label: v.name, sub: v.unit === 'Kg' ? `Kg (per ${v.rate_divisor}Kg)` : 'Qty' })),
         (item) => {
           const v = vegMap.get(item.id);
+          if (r.vegetable_id !== v.id) {
+            r.aawak_item_id = null;
+            r.aawak_rent_per_bag = 0;
+          }
           r.vegetable_id = v.id;
           r.vegetable_name = v.name;
           r.unit = v.unit;
@@ -513,6 +817,11 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
         const val = vegIn.value.trim();
         r.vegetable_name = vegIn.value;
         const match = activeVegs.find(v => v.name.toLowerCase() === val.toLowerCase());
+        const newVid = match ? match.id : null;
+        if (r.vegetable_id !== newVid) {
+          r.aawak_item_id = null;
+          r.aawak_rent_per_bag = 0;
+        }
         if (match) {
           r.vegetable_id = match.id;
           r.unit = match.unit;
@@ -585,39 +894,306 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
     const defComm = document.getElementById('defaultCommInput').value;
     for (let i = 0; i < 10; i++) {
       rowsState.push({
+        aawak_item_id: null, aawak_rent_per_bag: 0,
         farmer_id: null, farmer_name: '',
         buyer_id: defaultBuyer ? defaultBuyer.id : null, buyer_name: defaultBuyer ? defaultBuyer.label : '',
         vegetable_id: null, vegetable_name: '',
-        unit: '', rate_divisor: 1, bags: '', qty: '', rate: '',
-        amount: 0, commission_pct: defComm, commission_amount: 0, total_amount: 0,
+        unit: '', rate_divisor: 1, bags: '', qty: '', rate: '', buyer_rate: '',
+        amount: 0, buyer_amount: 0, commission_pct: defComm, commission_amount: 0, total_amount: 0, staff_name: '',
       });
     }
     appendRows(start, 10);
     saveDraft();
   };
 
+  const importBtn = document.getElementById('importStaffBtn');
+  if (importBtn) importBtn.onclick = async () => {
+    function splitCsvLine(line) {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let ci = 0; ci < line.length; ci++) {
+        const ch = line[ci];
+        if (ch === '"') {
+          if (inQuotes && line[ci + 1] === '"') { cur += '"'; ci++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function parseMobilePayloadToRows(obj) {
+      const parsed = [];
+      const bills = Array.isArray(obj) ? obj : (obj.bills || []);
+      for (const b of bills) {
+        const staffName = String(b.staff_name || obj.staff_name || '').trim();
+        const isCash = String(b.payment_mode || '').toLowerCase() === 'cash';
+        const buyerName = isCash ? 'Cash Business' : String(b.buyer_name || '').trim();
+        for (const it of (b.items || [])) {
+          const mobileBuyerRate = Number(it.buyer_rate ?? it.b_rate ?? it.rate) || 0;
+          const farmerRate = Number(it.farmer_rate) || mobileBuyerRate;
+          const sType = ['shillak', 'fresh'].includes(String(it.stock_type || '').toLowerCase()) ? String(it.stock_type).toLowerCase() : '';
+          parsed.push({
+            bill_date: b.bill_date || obj.export_date || '',
+            farmer_name: String(it.farmer_name || '').trim(),
+            vegetable_name: String(it.vegetable_name || '').trim(),
+            bags: Number(it.bags) || 0,
+            qty: String(it.qty_expr || it.qty || ''),
+            unit: it.unit || 'Kg',
+            rate_divisor: Number(it.rate_divisor) || (it.unit === 'Kg' ? 10 : 1),
+            rate: farmerRate,
+            buyer_rate: mobileBuyerRate,
+            buyer_name: buyerName,
+            is_cash: isCash,
+            staff_name: isCash ? staffName : '',
+            stock_type: sType,
+          });
+        }
+      }
+      return parsed;
+    }
+
+    async function applyParsedRowsToGrid(parsedRows) {
+      await refreshPendingStock(false);
+      const commInputEl = document.getElementById('defaultCommInput');
+      const defComm = (commInputEl && commInputEl.value !== '') ? Math.max(0, Number(commInputEl.value)) : 8;
+      let count = 0;
+      for (const item of parsedRows) {
+        let idx = rowsState.findIndex(r => !r.farmer_id && !r.farmer_name && !r.vegetable_name);
+        if (idx < 0) {
+          document.getElementById('addRowsBtn').click();
+          idx = rowsState.findIndex(r => !r.farmer_id && !r.farmer_name && !r.vegetable_name);
+        }
+        if (idx >= 0) {
+          const r = rowsState[idx];
+          const fMatch = farmers.find(f => f.name.toLowerCase() === item.farmer_name.toLowerCase());
+          const bMatch = buyers.find(b => b.name.toLowerCase() === item.buyer_name.toLowerCase());
+          const vMatch = activeVegs.find(v => v.name.toLowerCase() === item.vegetable_name.toLowerCase());
+
+          r.aawak_item_id = null;
+          r.aawak_rent_per_bag = 0;
+          r.stock_type = item.stock_type || '';
+          r.farmer_id = fMatch ? fMatch.id : null;
+          r.farmer_name = fMatch ? fMatch.name : item.farmer_name;
+          r.buyer_id = bMatch ? bMatch.id : null;
+          r.buyer_name = bMatch ? bMatch.name : item.buyer_name;
+          r.vegetable_id = vMatch ? vMatch.id : null;
+          r.vegetable_name = vMatch ? vMatch.name : item.vegetable_name;
+          r.unit = item.unit || (vMatch ? vMatch.unit : 'Kg');
+          r.rate_divisor = vMatch ? vMatch.rate_divisor : (item.rate_divisor || (r.unit === 'Kg' ? 10 : 1));
+          r.bags = item.bags || '';
+          r.qty = item.qty || '';
+          r.rate = item.rate || '';
+          r.buyer_rate = item.buyer_rate || '';
+          r.commission_pct = defComm;
+          r.staff_name = item.is_cash ? (item.staff_name || defaultStaffName || '') : '';
+
+          const tr = tbody.children[idx];
+          if (tr) {
+            const slTd = tr.querySelector('.sl-col');
+            if (slTd) {
+              slTd.innerHTML = r.stock_type === 'shillak'
+                ? `${idx + 1}<div style="font-size:9px;font-weight:800;color:#b45309;background:#fef3c7;border-radius:3px;padding:1px 2px;margin-top:2px;">SHL</div>`
+                : `${idx + 1}`;
+            }
+            tr.querySelector('.in-farmer').value = r.farmer_name;
+            tr.querySelector('.in-veg').value = r.vegetable_name;
+            tr.querySelector('.in-bags').value = r.bags;
+            tr.querySelector('.in-qty').value = r.qty;
+            tr.querySelector('.in-unit').value = r.unit;
+            tr.querySelector('.in-rate').value = r.rate;
+            tr.querySelector('.in-buyer-rate').value = r.buyer_rate;
+            tr.querySelector('.in-buyer').value = r.buyer_name;
+            const staffSel = tr.querySelector('.in-staff');
+            if (staffSel) {
+              if (r.staff_name && !Array.from(staffSel.options).some(o => o.value === r.staff_name)) {
+                const opt = document.createElement('option');
+                opt.value = r.staff_name;
+                opt.textContent = r.staff_name;
+                staffSel.appendChild(opt);
+              }
+              staffSel.value = r.staff_name;
+            }
+            recomputeRow(idx, tr);
+          }
+          count++;
+        }
+      }
+      updateFooterTotals();
+      saveDraft();
+      return count;
+    }
+
+    const [lanInfo, batchRes] = await Promise.all([
+      api.get('/api/mobile/lan/info').catch(() => ({ urls: [], lan_sync_pin: '123456' })),
+      api.get('/api/mobile/lan/batches').catch(() => ({ batches: [] })),
+    ]);
+
+    showModal({
+      title: '📥 Import Staff Mobile Data (Wi-Fi LAN or File)',
+      wide: true,
+      bodyHtml: `
+        <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <strong>📡 Same Wi-Fi / LAN Server:</strong>
+              ${(lanInfo.urls || []).length ? lanInfo.urls.map(u => `<code>${esc(u)}</code>`).join(' | ') : '<code>http://&lt;PC-IP&gt;:5050</code>'}
+              &nbsp;|&nbsp; <strong>PIN:</strong> <code>${esc(lanInfo.lan_sync_pin || '123456')}</code>
+            </div>
+            <button type="button" class="btn btn-secondary btn-xs" id="lanRefreshBtn">🔄 Refresh LAN Inbox</button>
+          </div>
+        </div>
+
+        <h4 style="margin-bottom:6px;">1. Received via Wi-Fi LAN Inbox</h4>
+        <div class="table-wrap" style="max-height:200px;overflow-y:auto;margin-bottom:16px;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Received At</th><th>Staff</th><th>Bill Date</th><th class="num">Bills</th><th class="num">Items</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="lanBatchBody"></tbody>
+          </table>
+        </div>
+
+        <h4 style="margin-bottom:6px;">2. Or Import Exported File (.json / .csv)</h4>
+        <div class="form-group">
+          <input type="file" id="staffSyncFile" accept=".json,.csv,application/json,text/csv" />
+        </div>
+        <div id="staffSyncPreview" style="font-size:12.5px;color:#0f172a;margin-top:6px;"></div>
+      `,
+      footerHtml: `<button class="btn btn-secondary" id="stImpCancel">Close</button><button class="btn btn-primary" id="stImpLoad" disabled>Import Selected File</button>`,
+      onMount: (close) => {
+        let batches = batchRes.batches || [];
+        const batchBody = document.getElementById('lanBatchBody');
+
+        function renderBatches() {
+          batchBody.innerHTML = batches.length === 0
+            ? `<tr><td colspan="7" class="empty-state">No LAN sync batches received yet. Push from Staff Mobile App over Wi-Fi.</td></tr>`
+            : batches.map((b, idx) => `
+              <tr>
+                <td>${esc(b.received_at)}</td>
+                <td><strong>${esc(b.staff_name)}</strong></td>
+                <td>${fmtDate(b.export_date)}</td>
+                <td class="num">${b.bill_count}</td>
+                <td class="num">${b.item_count}</td>
+                <td><span class="badge ${b.status === 'pending' ? 'badge-warning' : 'badge-success'}">${esc(b.status)}</span></td>
+                <td>
+                  <button type="button" class="btn btn-primary btn-xs lan-load-btn" data-idx="${idx}">Load into Grid</button>
+                  <button type="button" class="btn btn-danger btn-xs lan-del-btn" data-id="${b.id}">Del</button>
+                </td>
+              </tr>
+            `).join('');
+
+          batchBody.querySelectorAll('.lan-load-btn').forEach(btn => {
+            btn.onclick = async () => {
+              const b = batches[Number(btn.dataset.idx)];
+              const obj = JSON.parse(b.payload_json);
+              const parsed = parseMobilePayloadToRows(obj);
+              const count = await applyParsedRowsToGrid(parsed);
+              await api.post(`/api/mobile/lan/batches/${b.id}/mark-imported`, {}).catch(() => {});
+              close();
+              toast(`Loaded ${count} row(s) from ${b.staff_name} via LAN (B.Rate populated)! Red rows indicate missing or excess Aawak stock.`, 'info');
+            };
+          });
+          batchBody.querySelectorAll('.lan-del-btn').forEach(btn => {
+            btn.onclick = async () => {
+              await api.del(`/api/mobile/lan/batches/${btn.dataset.id}`);
+              const fresh = await api.get('/api/mobile/lan/batches');
+              batches = fresh.batches || [];
+              renderBatches();
+            };
+          });
+        }
+        renderBatches();
+
+        document.getElementById('lanRefreshBtn').onclick = async () => {
+          const fresh = await api.get('/api/mobile/lan/batches');
+          batches = fresh.batches || [];
+          renderBatches();
+        };
+
+        let parsedRows = [];
+        const fileEl = document.getElementById('staffSyncFile');
+        const prevEl = document.getElementById('staffSyncPreview');
+        const loadBtn = document.getElementById('stImpLoad');
+        document.getElementById('stImpCancel').onclick = close;
+
+        fileEl.addEventListener('change', async () => {
+          const f = fileEl.files[0];
+          if (!f) return;
+          try {
+            const text = await f.text();
+            parsedRows = [];
+            if (f.name.toLowerCase().endsWith('.json') || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+              parsedRows = parseMobilePayloadToRows(JSON.parse(text));
+            } else {
+              const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+              if (lines.length > 1) {
+                const headers = splitCsvLine(lines[0]).map(h => h.toLowerCase());
+                for (let li = 1; li < lines.length; li++) {
+                  const cols = splitCsvLine(lines[li]);
+                  const rec = {};
+                  headers.forEach((h, hi) => { rec[h] = cols[hi] || ''; });
+                  const isCash = String(rec.payment_mode || '').toLowerCase() === 'cash';
+                  parsedRows.push({
+                    bill_date: rec.bill_date || '',
+                    farmer_name: rec.farmer_name || '',
+                    vegetable_name: rec.vegetable_name || '',
+                    bags: Number(rec.bags) || 0,
+                    qty: rec.qty_expr || rec.qty || '',
+                    unit: rec.unit || 'Kg',
+                    rate_divisor: Number(rec.rate_divisor) || (rec.unit === 'Kg' ? 10 : 1),
+                    rate: Number(rec.farmer_rate) || Number(rec.buyer_rate || rec.b_rate || rec.rate) || 0,
+                    buyer_rate: Number(rec.buyer_rate || rec.b_rate || rec.rate) || 0,
+                    buyer_name: isCash ? 'Cash Business' : (rec.buyer_name || ''),
+                    is_cash: isCash,
+                    staff_name: isCash ? (rec.staff_name || '') : '',
+                    stock_type: ['shillak', 'fresh'].includes(String(rec.stock_type || '').toLowerCase()) ? String(rec.stock_type).toLowerCase() : '',
+                  });
+                }
+              }
+            }
+            if (!parsedRows.length) {
+              prevEl.innerHTML = `<span style="color:#dc2626;">No valid item rows found in this file.</span>`;
+              loadBtn.disabled = true;
+            } else {
+              prevEl.innerHTML = `<span class="badge badge-success">Ready: ${parsedRows.length} item row(s) found</span>`;
+              loadBtn.disabled = false;
+            }
+          } catch (err) {
+            prevEl.innerHTML = `<span style="color:#dc2626;">Invalid file: ${esc(err.message)}</span>`;
+            loadBtn.disabled = true;
+          }
+        });
+
+        loadBtn.onclick = async () => {
+          if (!parsedRows.length) return;
+          const count = await applyParsedRowsToGrid(parsedRows);
+          close();
+          toast(`Imported ${count} row(s) from file (B.Rate populated)! Red rows indicate missing or excess Aawak stock.`, 'info');
+        };
+      },
+    });
+  };
+
   document.getElementById('loadAawakBtn').onclick = async () => {
     try {
       const data = await api.get('/api/stock/pending');
-      const savedByLot = new Map();
-      if (existingTxn && existingTxn.items) {
-        for (const it of existingTxn.items) {
-          if (it.aawak_item_id) {
-            savedByLot.set(it.aawak_item_id, round2((savedByLot.get(it.aawak_item_id) || 0) + (Number(it.bags) || 0)));
-          }
-        }
-      }
-      const inGridByLot = new Map();
-      for (const r of rowsState) {
-        if (r.aawak_item_id && (Number(r.bags) || 0) > 0) {
-          inGridByLot.set(r.aawak_item_id, round2((inGridByLot.get(r.aawak_item_id) || 0) + (Number(r.bags) || 0)));
-        }
-      }
-      const lots = (data.pending_lots || []).map(l => {
-        const draftDelta = round2((inGridByLot.get(l.aawak_item_id) || 0) - (savedByLot.get(l.aawak_item_id) || 0));
-        const livePending = round2(l.pending_bags - Math.max(0, draftDelta));
-        return { ...l, pending_bags: livePending };
-      }).filter(l => l.pending_bags > 0);
+      allAawakLots = data.lots || data.pending_lots || [];
+      cachedPendingLotsForDraft = allAawakLots;
+      rebuildPendingByPair();
+      const sim = updateStockWarnings();
+
+      const remainingMap = new Map(sim.fifoLots.map(l => [l.aawak_item_id, l.sim_pending]));
+      const lots = (data.pending_lots || []).map(l => ({
+        ...l,
+        pending_bags: remainingMap.has(l.aawak_item_id) ? remainingMap.get(l.aawak_item_id) : l.pending_bags,
+      })).filter(l => l.pending_bags > 0);
       if (!lots.length) return toast('No pending Aawak stock available.', 'info');
       showModal({
         title: '📦 Load Pending Aawak Stock into Sawal',
@@ -916,7 +1492,7 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
     const filled = rowsState.filter(r =>
       r.farmer_id || (r.farmer_name && r.farmer_name.trim()) ||
       r.vegetable_id || (r.vegetable_name && r.vegetable_name.trim()) ||
-      Number(r.qty) > 0 || Number(r.rate) > 0
+      parseQtyExpr(r.qty) > 0 || Number(r.rate) > 0 || Number(r.buyer_rate) > 0
     );
     if (filled.length === 0) {
       return toast('Please enter at least one item row.', 'error');
@@ -944,15 +1520,12 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
 
     saveDraft();
 
-    // V2: Lookup Aawak rent_per_bag for any Aawak-linked rows missing cached rent
+    // V2: Refresh Aawak pending lots & compute live FIFO transport estimate for Review modal
+    await refreshPendingStock(false);
+    const liveSim = computeLiveAawakAllocations(rowsState, allAawakLots, existingTxn, txnDate);
     const aawakRentMap = new Map();
-    if (filled.some(r => r.aawak_item_id && !(Number(r.aawak_rent_per_bag) > 0))) {
-      try {
-        const pend = await api.get('/api/stock/pending');
-        for (const l of (pend.lots || [])) {
-          aawakRentMap.set(l.aawak_item_id, Number(l.rent_per_bag) || 0);
-        }
-      } catch (_) {}
+    for (const l of allAawakLots) {
+      aawakRentMap.set(l.aawak_item_id, Number(l.rent_per_bag) || 0);
     }
 
     const buyerSummary = new Map();
@@ -966,18 +1539,27 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
       buyerSummary.set(r.buyer_id, bPrev);
 
       const hasExistingDed = existingDedMap.has(r.farmer_id);
+      const exDed = hasExistingDed ? existingDedMap.get(r.farmer_id) : null;
       const fPrev = farmerTotals.get(r.farmer_id) || {
         farmer_id: r.farmer_id,
         farmer_name: r.farmer_name,
         gross: 0,
         hamali: 0,
-        transport: hasExistingDed ? (existingDedMap.get(r.farmer_id)?.transport_amount || 0) : 0,
+        transport: exDed ? (exDed.transport_amount || 0) : 0,
+        advance: exDed ? (exDed.advance_amount || 0) : 0,
+        advance_paid_by: exDed ? (exDed.advance_paid_by || '') : '',
       };
       fPrev.gross = round2(fPrev.gross + r.amount);
       fPrev.hamali = round2(fPrev.hamali + calcRowHamali(r.vegetable_id, r.bags, parseQtyExpr(r.qty)));
-      if (!hasExistingDed && r.aawak_item_id) {
-        const rentPerBag = Number(r.aawak_rent_per_bag) || aawakRentMap.get(r.aawak_item_id) || 0;
-        fPrev.transport = round2(fPrev.transport + round2((Number(r.bags) || 0) * rentPerBag));
+      if (!hasExistingDed) {
+        const rowIdx = rowsState.indexOf(r);
+        const simRow = rowIdx >= 0 ? liveSim.rowResults[rowIdx] : null;
+        if (simRow && simRow.estRent > 0) {
+          fPrev.transport = round2(fPrev.transport + simRow.estRent);
+        } else if (r.aawak_item_id) {
+          const rentPerBag = Number(r.aawak_rent_per_bag) || aawakRentMap.get(r.aawak_item_id) || 0;
+          fPrev.transport = round2(fPrev.transport + round2((Number(r.bags) || 0) * rentPerBag));
+        }
       }
       farmerTotals.set(r.farmer_id, fPrev);
     }
@@ -1024,14 +1606,17 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
           </tbody>
         </table>
 
-        <h4 style="margin-bottom:6px;">Farmer-wise Deductions (Hamali &amp; Transport)</h4>
+        <h4 style="margin-bottom:6px;">Farmer-wise Deductions (Hamali, Transport &amp; Advance)</h4>
+        <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
               <th>Farmer</th>
               <th class="num">Gross Sale</th>
-              <th style="width:130px;">Hamali (₹)</th>
-              <th style="width:130px;">Transport (₹)</th>
+              <th style="width:105px;">Hamali (₹)</th>
+              <th style="width:105px;">Transport (₹)</th>
+              <th style="width:105px;">Advance (₹)</th>
+              <th style="width:140px;">Paid By</th>
               <th class="num">Net Payable</th>
             </tr>
           </thead>
@@ -1040,13 +1625,21 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
               <tr data-fid="${f.farmer_id}" data-idx="${idx}">
                 <td><strong>${esc(f.farmer_name)}</strong></td>
                 <td class="num">${fmtINR(f.gross)}</td>
-                <td><input type="number" step="0.01" class="rev-hamali" value="${f.hamali}" style="width:110px;padding:5px 8px;"></td>
-                <td><input type="number" step="0.01" class="rev-transport" value="${f.transport}" style="width:110px;padding:5px 8px;"></td>
-                <td class="num rev-net" style="font-weight:700;">${fmtINR(f.gross - f.hamali - f.transport)}</td>
+                <td><input type="number" step="0.01" class="rev-hamali" value="${f.hamali}" style="width:95px;padding:5px 7px;"></td>
+                <td><input type="number" step="0.01" class="rev-transport" value="${f.transport}" style="width:95px;padding:5px 7px;"></td>
+                <td><input type="number" min="0" step="0.01" class="rev-advance" value="${f.advance || 0}" style="width:95px;padding:5px 7px;"></td>
+                <td>
+                  <select class="rev-paid-by" style="width:130px;padding:5px 6px;">
+                    <option value="">-- Select Staff --</option>
+                    ${Array.from(new Set([...staffOptions, ...(f.advance_paid_by ? [f.advance_paid_by] : [])])).map(n => `<option value="${esc(n)}" ${f.advance_paid_by === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+                  </select>
+                </td>
+                <td class="num rev-net" style="font-weight:700;">${fmtINR(f.gross - f.hamali - f.transport - (f.advance || 0))}</td>
               </tr>
             `).join('')}
           </tbody>
         </table>
+        </div>
       `,
       footerHtml: `
         <button class="btn btn-secondary" id="revBack">Back to Edit</button>
@@ -1059,26 +1652,40 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
           const f = farmerList[Number(tr.dataset.idx)];
           const hIn = tr.querySelector('.rev-hamali');
           const tIn = tr.querySelector('.rev-transport');
+          const aIn = tr.querySelector('.rev-advance');
           const netCell = tr.querySelector('.rev-net');
           const upd = () => {
-            const net = round2(f.gross - (Number(hIn.value) || 0) - (Number(tIn.value) || 0));
+            const net = round2(f.gross - (Number(hIn.value) || 0) - (Number(tIn.value) || 0) - (Number(aIn.value) || 0));
             netCell.textContent = fmtINR(net);
           };
           hIn.addEventListener('input', upd);
           tIn.addEventListener('input', upd);
+          aIn.addEventListener('input', upd);
         });
 
         document.getElementById('revConfirm').onclick = async () => {
-          const farmerDeductions = Array.from(tbodyRev.querySelectorAll('tr')).map(tr => ({
+          const rowsRev = Array.from(tbodyRev.querySelectorAll('tr'));
+          for (const tr of rowsRev) {
+            const advAmt = Number(tr.querySelector('.rev-advance').value) || 0;
+            const paidBy = tr.querySelector('.rev-paid-by').value.trim();
+            if (advAmt > 0 && !paidBy) {
+              const fname = farmerList[Number(tr.dataset.idx)]?.farmer_name || 'Farmer';
+              return toast(`Please select "Paid By" staff for Advance to ${fname}.`, 'error');
+            }
+          }
+          const farmerDeductions = rowsRev.map(tr => ({
             farmer_id: Number(tr.dataset.fid),
             hamali_amount: Number(tr.querySelector('.rev-hamali').value) || 0,
             transport_amount: Number(tr.querySelector('.rev-transport').value) || 0,
+            advance_amount: Number(tr.querySelector('.rev-advance').value) || 0,
+            advance_paid_by: tr.querySelector('.rev-paid-by').value.trim(),
           }));
 
+          const commEl = document.getElementById('defaultCommInput');
           const payload = {
             txn_date: txnDate,
             buyer_id: defaultBuyer ? defaultBuyer.id : filled[0].buyer_id,
-            commission_pct: Number(document.getElementById('defaultCommInput').value) || 8,
+            commission_pct: (commEl && commEl.value !== '') ? Math.max(0, Number(commEl.value)) : 8,
             notes: document.getElementById('txnNotes').value.trim(),
             items: filled.map(r => ({
               aawak_item_id: r.aawak_item_id || null,
@@ -1087,13 +1694,14 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
               vegetable_id: r.vegetable_id,
               bags: Number(r.bags) || 0,
               qty: parseQtyExpr(r.qty),
-              qty_expr: String(r.qty || '').includes('+') ? String(r.qty).trim() : '',
+              qty_expr: /[+*×]/.test(String(r.qty || '')) ? String(r.qty).trim().replace(/×/g, '*') : '',
               unit: r.unit || 'Qty',
               rate_divisor: Number(r.rate_divisor) || 1,
               rate: Number(r.rate) || 0,
               buyer_rate: (r.buyer_rate !== '' && Number(r.buyer_rate) > 0) ? Number(r.buyer_rate) : null,
-              commission_pct: r.commission_pct !== '' ? Number(r.commission_pct) : undefined,
+              commission_pct: r.commission_pct !== '' ? Math.max(0, Number(r.commission_pct)) : undefined,
               staff_name: r.staff_name || '',
+              stock_type: r.stock_type || '',
             })),
             farmer_deductions: farmerDeductions,
           };
@@ -1103,8 +1711,11 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
               ? await api.put(`/api/transactions/${existingTxn.id}`, payload)
               : await api.post('/api/transactions', payload);
             close();
-            if (!existingTxn) draftEntry = null;
-            toast(existingTxn ? `Updated ${res.transaction.txn_no}!` : `Saved ${res.transaction.txn_no} successfully!`, 'success');
+            if (!existingTxn) {
+              draftEntry = null;
+              cachedPendingLotsForDraft = [];
+            }
+            toast(existingTxn ? `Updated ${res.transaction.txn_no}! (Aawak stock deduction confirmed)` : `Saved ${res.transaction.txn_no} successfully! (Aawak stock deducted)`, 'success');
             navigate('txn-history');
           } catch (err) {
             toast(err.message, 'error');

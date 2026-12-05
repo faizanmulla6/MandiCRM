@@ -321,6 +321,27 @@ function createSchema(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_transporter_payments_tr ON transporter_payments(transporter_id);
+
+    CREATE TABLE IF NOT EXISTS mobile_sync_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      received_at TEXT NOT NULL,
+      staff_name TEXT NOT NULL DEFAULT '',
+      export_date TEXT NOT NULL DEFAULT '',
+      bill_count INTEGER NOT NULL DEFAULT 0,
+      item_count INTEGER NOT NULL DEFAULT 0,
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'imported'))
+    );
+
+    CREATE TABLE IF NOT EXISTS transaction_aawak_allocations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+      transaction_item_id INTEGER NOT NULL REFERENCES transaction_items(id) ON DELETE CASCADE,
+      aawak_item_id INTEGER NOT NULL REFERENCES aawak_items(id) ON DELETE CASCADE,
+      bags REAL NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_txn_awk_alloc_item ON transaction_aawak_allocations(transaction_item_id);
+    CREATE INDEX IF NOT EXISTS idx_txn_awk_alloc_awk ON transaction_aawak_allocations(aawak_item_id);
   `);
 }
 
@@ -333,6 +354,20 @@ function runMigrations(db) {
   };
   addColIfMissing('firm_settings', 'logo_data', "TEXT NOT NULL DEFAULT ''");
   addColIfMissing('firm_settings', 'whatsapp_footer', "TEXT NOT NULL DEFAULT 'Software Developed by Cmech Droid Tech Solution - Mob no: 9591157740'");
+  addColIfMissing('firm_settings', 'lan_sync_pin', "TEXT NOT NULL DEFAULT '123456'");
+  addColIfMissing('firm_settings', 'mobile_sync_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  addColIfMissing('firm_settings', 'print_page_size', "TEXT NOT NULL DEFAULT 'A4'");
+  addColIfMissing('firm_settings', 'print_orientation', "TEXT NOT NULL DEFAULT 'portrait'");
+  addColIfMissing('firm_settings', 'print_margin', "TEXT NOT NULL DEFAULT '8mm'");
+  addColIfMissing('firm_settings', 'print_font_scale', 'INTEGER NOT NULL DEFAULT 100');
+  addColIfMissing('firm_settings', 'print_show_logo', 'INTEGER NOT NULL DEFAULT 1');
+  addColIfMissing('firm_settings', 'default_printer_name', "TEXT NOT NULL DEFAULT ''");
+  addColIfMissing('firm_settings', 'print_custom_width_mm', 'REAL NOT NULL DEFAULT 210');
+  addColIfMissing('firm_settings', 'print_custom_height_mm', 'REAL NOT NULL DEFAULT 297');
+  addColIfMissing('transaction_farmer_deductions', 'advance_amount', 'REAL NOT NULL DEFAULT 0');
+  addColIfMissing('transaction_farmer_deductions', 'advance_paid_by', "TEXT NOT NULL DEFAULT ''");
+  addColIfMissing('transaction_items', 'stock_type', "TEXT NOT NULL DEFAULT ''");
+  addColIfMissing('mobile_sync_batches', 'batch_type', "TEXT NOT NULL DEFAULT 'bills'");
   addColIfMissing('firm_settings', 'auto_backup_enabled', 'INTEGER NOT NULL DEFAULT 0');
   addColIfMissing('firm_settings', 'auto_backup_frequency', "TEXT NOT NULL DEFAULT 'monthly'");
   addColIfMissing('firm_settings', 'auto_backup_day', 'INTEGER NOT NULL DEFAULT 1');
@@ -351,6 +386,17 @@ function runMigrations(db) {
   addColIfMissing('transaction_items', 'unit', "TEXT NOT NULL DEFAULT ''");
   addColIfMissing('transaction_items', 'qty_expr', "TEXT NOT NULL DEFAULT ''");
   db.exec('UPDATE transaction_items SET buyer_amount = amount WHERE buyer_amount = 0 AND amount != 0');
+  db.exec(`
+    INSERT INTO transaction_aawak_allocations (transaction_id, transaction_item_id, aawak_item_id, bags)
+    SELECT ti.transaction_id, ti.id, ti.aawak_item_id, ti.bags
+    FROM transaction_items ti
+    WHERE ti.aawak_item_id IS NOT NULL
+      AND ti.bags > 0
+      AND EXISTS (SELECT 1 FROM aawak_items ai WHERE ai.id = ti.aawak_item_id)
+      AND NOT EXISTS (
+        SELECT 1 FROM transaction_aawak_allocations taa WHERE taa.transaction_item_id = ti.id
+      )
+  `);
 }
 
 function seedDefaults(db) {

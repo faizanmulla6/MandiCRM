@@ -87,7 +87,7 @@ function clearSessionCookie(res) {
 }
 
 function attachUser(db) {
-  return (req, _res, next) => {
+  return (req, res, next) => {
     const cookies = parseCookies(req);
     const payload = verifyToken(cookies[COOKIE_NAME]);
     if (payload && payload.uid) {
@@ -101,6 +101,15 @@ function attachUser(db) {
           active: user.active,
           permissions: parseUserPermissions(user.role, user.permissions),
         };
+        // Sliding 1-hour idle session: refresh cookie when < 55 min left on active API requests
+        if (
+          req.path &&
+          req.path.startsWith('/api/') &&
+          req.path !== '/api/auth/logout' &&
+          (!payload.exp || (payload.exp - Date.now()) < 55 * 60 * 1000)
+        ) {
+          setSessionCookie(res, req.user);
+        }
       }
     }
     next();

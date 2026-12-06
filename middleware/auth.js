@@ -72,14 +72,16 @@ function parseCookies(req) {
   return out;
 }
 
-function setSessionCookie(res, user) {
-  const oneHourMs = 60 * 60 * 1000;
+function setSessionCookie(res, user, ttlMinutes = 60) {
+  const mins = Math.max(1, Number(ttlMinutes) || 60);
+  const ttlMs = mins * 60 * 1000;
+  const maxAgeSec = Math.round(ttlMs / 1000);
   const token = signToken({
     uid: user.id,
     role: user.role,
-    exp: Date.now() + oneHourMs,
+    exp: Date.now() + ttlMs,
   });
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600`);
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`);
 }
 
 function clearSessionCookie(res) {

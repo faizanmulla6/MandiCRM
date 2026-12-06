@@ -1,9 +1,9 @@
 <libraries>
   <library
-      name="androidx.activity:activity:1.9.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\d4eae6239ae40a774437e66bb01639a2\transformed\activity-1.9.1\jars\classes.jar"
-      resolved="androidx.activity:activity:1.9.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\d4eae6239ae40a774437e66bb01639a2\transformed\activity-1.9.1"
+      name="androidx.activity:activity:1.10.1@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\c5e891331775519d0008299919b5d394\transformed\activity-1.10.1\jars\classes.jar"
+      resolved="androidx.activity:activity:1.10.1"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\c5e891331775519d0008299919b5d394\transformed\activity-1.10.1"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -13,10 +13,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.activity:activity-compose:1.9.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\a097f81365948968b328f73a08d95852\transformed\activity-compose-1.9.1\jars\classes.jar"
-      resolved="androidx.activity:activity-compose:1.9.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\a097f81365948968b328f73a08d95852\transformed\activity-compose-1.9.1"
+      name="androidx.activity:activity-ktx:1.10.1@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\858c260c02cea367f16573901af50e90\transformed\activity-ktx-1.10.1\jars\classes.jar"
+      resolved="androidx.activity:activity-ktx:1.10.1"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\858c260c02cea367f16573901af50e90\transformed\activity-ktx-1.10.1"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -26,10 +26,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.activity:activity-ktx:1.9.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\7bf5c3d7cb39f3232f11f4f775b33adb\transformed\activity-ktx-1.9.1\jars\classes.jar"
-      resolved="androidx.activity:activity-ktx:1.9.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\7bf5c3d7cb39f3232f11f4f775b33adb\transformed\activity-ktx-1.9.1"
+      name="androidx.activity:activity-compose:1.10.1@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\35141871475b721cd5327b73c96d2166\transformed\activity-compose-1.10.1\jars\classes.jar"
+      resolved="androidx.activity:activity-compose:1.10.1"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\35141871475b721cd5327b73c96d2166\transformed\activity-compose-1.10.1"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -39,10 +39,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.core:core:1.13.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1\jars\classes.jar"
-      resolved="androidx.core:core:1.13.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1"
+      name="androidx.core:core:1.15.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\jars\classes.jar"
+      resolved="androidx.core:core:1.15.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -52,14 +52,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-common-jvm:2.8.4@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.lifecycle\lifecycle-common-jvm\2.8.4\7174a594afb73a9ad9ac9074ce78b94af3cc52a7\lifecycle-common-jvm-2.8.4.jar"
-      resolved="androidx.lifecycle:lifecycle-common-jvm:2.8.4"/>
-  <library
-      name="androidx.lifecycle:lifecycle-livedata-core:2.8.4@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\a5549947074dccd409e1434689964717\transformed\lifecycle-livedata-core-2.8.4\jars\classes.jar"
-      resolved="androidx.lifecycle:lifecycle-livedata-core:2.8.4"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\a5549947074dccd409e1434689964717\transformed\lifecycle-livedata-core-2.8.4"
+      name="androidx.compose.material3:material3-android:1.4.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\ace3fdb9303e933a28ae8d4af45617c9\transformed\material3\jars\classes.jar"
+      resolved="androidx.compose.material3:material3-android:1.4.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\ace3fdb9303e933a28ae8d4af45617c9\transformed\material3"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -69,10 +65,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-runtime-android:2.8.4@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\477f89579cf58d94865ad603b388be09\transformed\lifecycle-runtime-release\jars\classes.jar"
-      resolved="androidx.lifecycle:lifecycle-runtime-android:2.8.4"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\477f89579cf58d94865ad603b388be09\transformed\lifecycle-runtime-release"
+      name="androidx.compose.ui:ui-util-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\575db721c025aed11b9576b6895a5fec\transformed\ui-util\jars\classes.jar"
+      resolved="androidx.compose.ui:ui-util-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\575db721c025aed11b9576b6895a5fec\transformed\ui-util"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -82,10 +78,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-viewmodel-android:2.8.4@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\22a5073bfb88d83f0e88d9cce0cf8790\transformed\lifecycle-viewmodel-release\jars\classes.jar"
-      resolved="androidx.lifecycle:lifecycle-viewmodel-android:2.8.4"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\22a5073bfb88d83f0e88d9cce0cf8790\transformed\lifecycle-viewmodel-release"
+      name="androidx.compose.ui:ui-unit-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\7d50cd0e5cf56b1e458d204beee8868d\transformed\ui-unit\jars\classes.jar"
+      resolved="androidx.compose.ui:ui-unit-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\7d50cd0e5cf56b1e458d204beee8868d\transformed\ui-unit"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -95,10 +91,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\dab0fbf711961b4704927be381c4c446\transformed\lifecycle-viewmodel-ktx-2.8.4\jars\classes.jar"
-      resolved="androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\dab0fbf711961b4704927be381c4c446\transformed\lifecycle-viewmodel-ktx-2.8.4"
+      name="androidx.compose.ui:ui-text-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\667c6c06ecebc1412cf25ed4f34ed305\transformed\ui-text\jars\classes.jar"
+      resolved="androidx.compose.ui:ui-text-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\667c6c06ecebc1412cf25ed4f34ed305\transformed\ui-text"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -108,10 +104,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.4@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\e27b6b1a1bd2b5854ab6dfbba8491eb1\transformed\lifecycle-runtime-ktx-release\jars\classes.jar"
-      resolved="androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.4"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\e27b6b1a1bd2b5854ab6dfbba8491eb1\transformed\lifecycle-runtime-ktx-release"
+      name="androidx.compose.foundation:foundation-layout-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\a4320587aeec0f33ba1da0a589f2e09c\transformed\foundation-layout\jars\classes.jar"
+      resolved="androidx.compose.foundation:foundation-layout-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\a4320587aeec0f33ba1da0a589f2e09c\transformed\foundation-layout"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -121,10 +117,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.4@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\3037873078978c6f3b85bd62d9d713f9\transformed\lifecycle-viewmodel-savedstate-2.8.4\jars\classes.jar"
-      resolved="androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.4"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\3037873078978c6f3b85bd62d9d713f9\transformed\lifecycle-viewmodel-savedstate-2.8.4"
+      name="androidx.compose.material:material-ripple-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\aeedb404345c319753b09f4165bcc415\transformed\material-ripple\jars\classes.jar"
+      resolved="androidx.compose.material:material-ripple-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\aeedb404345c319753b09f4165bcc415\transformed\material-ripple"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -134,10 +130,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.core:core-ktx:1.13.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\ee0481a11330c26fe06a00831ef0481b\transformed\core-ktx-1.13.1\jars\classes.jar"
-      resolved="androidx.core:core-ktx:1.13.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\ee0481a11330c26fe06a00831ef0481b\transformed\core-ktx-1.13.1"
+      name="androidx.compose.foundation:foundation-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\224c539290657c778b58a30874427443\transformed\foundation-release\jars\classes.jar"
+      resolved="androidx.compose.foundation:foundation-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\224c539290657c778b58a30874427443\transformed\foundation-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -147,10 +143,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.material3:material3-android:1.2.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\a46343d596cd2a9dc852dfbe04ee83f3\transformed\material3-release\jars\classes.jar"
-      resolved="androidx.compose.material3:material3-android:1.2.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\a46343d596cd2a9dc852dfbe04ee83f3\transformed\material3-release"
+      name="androidx.compose.animation:animation-core-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\74ef4eac82c9357a03df640090279b50\transformed\animation-core\jars\classes.jar"
+      resolved="androidx.compose.animation:animation-core-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\74ef4eac82c9357a03df640090279b50\transformed\animation-core"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -160,10 +156,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.ui:ui-util-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\c03962454a580ad384d529ce5da6b872\transformed\ui-util-release\jars\classes.jar"
-      resolved="androidx.compose.ui:ui-util-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\c03962454a580ad384d529ce5da6b872\transformed\ui-util-release"
+      name="androidx.compose.animation:animation-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\71a5c07e45f26766744742ccc9a75406\transformed\animation\jars\classes.jar"
+      resolved="androidx.compose.animation:animation-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\71a5c07e45f26766744742ccc9a75406\transformed\animation"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -173,10 +169,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.ui:ui-unit-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\7d4d3a9a1b2bf883c4eb0ce077376dd9\transformed\ui-unit-release\jars\classes.jar"
-      resolved="androidx.compose.ui:ui-unit-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\7d4d3a9a1b2bf883c4eb0ce077376dd9\transformed\ui-unit-release"
+      name="androidx.compose.ui:ui-geometry-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\84f8d6b290c35440f7393a348aa57d9b\transformed\ui-geometry\jars\classes.jar"
+      resolved="androidx.compose.ui:ui-geometry-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\84f8d6b290c35440f7393a348aa57d9b\transformed\ui-geometry"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -186,10 +182,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.ui:ui-text-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\ec03b51c718d5a16629a2de1565e2710\transformed\ui-text-release\jars\classes.jar"
-      resolved="androidx.compose.ui:ui-text-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\ec03b51c718d5a16629a2de1565e2710\transformed\ui-text-release"
+      name="androidx.compose.ui:ui-tooling-preview-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\b93d5530f01f710c9d5d7ea50d0c493b\transformed\ui-tooling-preview\jars\classes.jar"
+      resolved="androidx.compose.ui:ui-tooling-preview-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\b93d5530f01f710c9d5d7ea50d0c493b\transformed\ui-tooling-preview"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -199,10 +195,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.foundation:foundation-layout-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\12587a5d877080ee684bdbc4e928689e\transformed\foundation-layout-release\jars\classes.jar"
-      resolved="androidx.compose.foundation:foundation-layout-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\12587a5d877080ee684bdbc4e928689e\transformed\foundation-layout-release"
+      name="androidx.compose.ui:ui-graphics-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\ff35b9b4fd741d572b8efa8cc1590747\transformed\ui-graphics-release\jars\classes.jar"
+      resolved="androidx.compose.ui:ui-graphics-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\ff35b9b4fd741d572b8efa8cc1590747\transformed\ui-graphics-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -212,10 +208,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.material:material-icons-core-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\9bc070f20ee3ce1e3a961447045f8a7b\transformed\material-icons-core-release\jars\classes.jar"
-      resolved="androidx.compose.material:material-icons-core-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\9bc070f20ee3ce1e3a961447045f8a7b\transformed\material-icons-core-release"
+      name="androidx.compose.material:material-icons-extended-android:1.7.8@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\efeeb12dfdd90239d269ade5a3d640ee\transformed\material-icons-extended-release\jars\classes.jar"
+      resolved="androidx.compose.material:material-icons-extended-android:1.7.8"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\efeeb12dfdd90239d269ade5a3d640ee\transformed\material-icons-extended-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -225,10 +221,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.material:material-icons-extended-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\87ba6c21ac512ce035929bc3ebeb7190\transformed\material-icons-extended-release\jars\classes.jar"
-      resolved="androidx.compose.material:material-icons-extended-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\87ba6c21ac512ce035929bc3ebeb7190\transformed\material-icons-extended-release"
+      name="androidx.compose.material:material-icons-core-android:1.7.8@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\0c611b8a4d73065ce650d0726050b0da\transformed\material-icons-core-release\jars\classes.jar"
+      resolved="androidx.compose.material:material-icons-core-android:1.7.8"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\0c611b8a4d73065ce650d0726050b0da\transformed\material-icons-core-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -238,10 +234,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.material:material-ripple-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\bc9d09d93d63b5366c993189c0c309ea\transformed\material-ripple-release\jars\classes.jar"
-      resolved="androidx.compose.material:material-ripple-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\bc9d09d93d63b5366c993189c0c309ea\transformed\material-ripple-release"
+      name="androidx.compose.ui:ui-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\a8474a51720e138d50c03e8c67ed1940\transformed\ui-release\jars\classes.jar"
+      resolved="androidx.compose.ui:ui-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\a8474a51720e138d50c03e8c67ed1940\transformed\ui-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -251,10 +247,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.foundation:foundation-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\6882bccadd010629ff0a1ec3880068e4\transformed\foundation-release\jars\classes.jar"
-      resolved="androidx.compose.foundation:foundation-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\6882bccadd010629ff0a1ec3880068e4\transformed\foundation-release"
+      name="androidx.lifecycle:lifecycle-livedata-core:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\0a1e7458c02dcd3bd5afda45752488c4\transformed\lifecycle-livedata-core-2.9.4\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-livedata-core:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\0a1e7458c02dcd3bd5afda45752488c4\transformed\lifecycle-livedata-core-2.9.4"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -264,10 +260,14 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.animation:animation-core-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\1b0d8044f9d2e9c0921cc90b9886460c\transformed\animation-core-release\jars\classes.jar"
-      resolved="androidx.compose.animation:animation-core-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\1b0d8044f9d2e9c0921cc90b9886460c\transformed\animation-core-release"
+      name="androidx.lifecycle:lifecycle-common-jvm:2.9.4@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.lifecycle\lifecycle-common-jvm\2.9.4\ab739bccdb3541983385af169565c7c035d897e7\lifecycle-common-jvm-2.9.4.jar"
+      resolved="androidx.lifecycle:lifecycle-common-jvm:2.9.4"/>
+  <library
+      name="androidx.lifecycle:lifecycle-runtime-compose-android:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\23dda0d083ec050f401ba6dc677b8849\transformed\lifecycle-runtime-compose-release\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-runtime-compose-android:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\23dda0d083ec050f401ba6dc677b8849\transformed\lifecycle-runtime-compose-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -277,10 +277,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.animation:animation-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\f9ccb624363d44550effdf918ef6fc77\transformed\animation-release\jars\classes.jar"
-      resolved="androidx.compose.animation:animation-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\f9ccb624363d44550effdf918ef6fc77\transformed\animation-release"
+      name="androidx.lifecycle:lifecycle-runtime-android:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\31ec67afd7f102e8f16e6e42e2956525\transformed\lifecycle-runtime-release\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-runtime-android:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\31ec67afd7f102e8f16e6e42e2956525\transformed\lifecycle-runtime-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -290,10 +290,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.ui:ui-geometry-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\f513593dc0516cc407bc481c6c67ad12\transformed\ui-geometry-release\jars\classes.jar"
-      resolved="androidx.compose.ui:ui-geometry-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\f513593dc0516cc407bc481c6c67ad12\transformed\ui-geometry-release"
+      name="androidx.lifecycle:lifecycle-viewmodel-android:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\e33fb799bd92d14ea4d2326e81ab8963\transformed\lifecycle-viewmodel-release\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-viewmodel-android:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\e33fb799bd92d14ea4d2326e81ab8963\transformed\lifecycle-viewmodel-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -303,10 +303,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.ui:ui-tooling-preview-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\99c8477ded6f726dc952b5bd2de159c8\transformed\ui-tooling-preview-release\jars\classes.jar"
-      resolved="androidx.compose.ui:ui-tooling-preview-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\99c8477ded6f726dc952b5bd2de159c8\transformed\ui-tooling-preview-release"
+      name="androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\40ff819a239ee4fbb6b0e1acc2ea533d\transformed\lifecycle-viewmodel-ktx-2.9.4\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\40ff819a239ee4fbb6b0e1acc2ea533d\transformed\lifecycle-viewmodel-ktx-2.9.4"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -316,10 +316,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.ui:ui-graphics-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\72e034cce98fcfc6cac1e844dd70db3b\transformed\ui-graphics-release\jars\classes.jar"
-      resolved="androidx.compose.ui:ui-graphics-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\72e034cce98fcfc6cac1e844dd70db3b\transformed\ui-graphics-release"
+      name="androidx.lifecycle:lifecycle-runtime-ktx-android:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\62d0d1a725cb4cc0c80b52e1227f9f11\transformed\lifecycle-runtime-ktx\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-runtime-ktx-android:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\62d0d1a725cb4cc0c80b52e1227f9f11\transformed\lifecycle-runtime-ktx"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -329,10 +329,23 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.ui:ui-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\9c09bba0afbdcfa3f9923e85ee633245\transformed\ui-release\jars\classes.jar"
-      resolved="androidx.compose.ui:ui-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\9c09bba0afbdcfa3f9923e85ee633245\transformed\ui-release"
+      name="androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\df6d47a50f224c5361e2658be116771d\transformed\lifecycle-viewmodel-savedstate-release\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\df6d47a50f224c5361e2658be116771d\transformed\lifecycle-viewmodel-savedstate-release"
+      manifest="AndroidManifest.xml"
+      resFolder="res"
+      assetsFolder="assets"
+      lintJar="lint.jar"
+      publicResources="public.txt"
+      symbolFile="R.txt"
+      externalAnnotations="annotations.zip"
+      proguardRules="proguard.txt"/>
+  <library
+      name="androidx.core:core-ktx:1.15.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\460c1e3ee6bd5b3d588f24b16ac8d13c\transformed\core-ktx-1.15.0\jars\classes.jar"
+      resolved="androidx.core:core-ktx:1.15.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\460c1e3ee6bd5b3d588f24b16ac8d13c\transformed\core-ktx-1.15.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -343,9 +356,9 @@
       proguardRules="proguard.txt"/>
   <library
       name="androidx.versionedparcelable:versionedparcelable:1.1.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\e76f1b767bbdaf61093fe6fdbd88b122\transformed\versionedparcelable-1.1.1\jars\classes.jar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\c0b9d8ae4f59b1f027ee638ed5fdaef1\transformed\versionedparcelable-1.1.1\jars\classes.jar"
       resolved="androidx.versionedparcelable:versionedparcelable:1.1.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\e76f1b767bbdaf61093fe6fdbd88b122\transformed\versionedparcelable-1.1.1"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\c0b9d8ae4f59b1f027ee638ed5fdaef1\transformed\versionedparcelable-1.1.1"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -355,10 +368,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.runtime:runtime-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\06c3170746c2eac97a8eec0026d54956\transformed\runtime-release\jars\classes.jar"
-      resolved="androidx.compose.runtime:runtime-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\06c3170746c2eac97a8eec0026d54956\transformed\runtime-release"
+      name="androidx.savedstate:savedstate-android:1.3.3@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\1ed54255ec801c1f15c18054e4d91ee7\transformed\savedstate-release\jars\classes.jar"
+      resolved="androidx.savedstate:savedstate-android:1.3.3"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\1ed54255ec801c1f15c18054e4d91ee7\transformed\savedstate-release"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -368,10 +381,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.compose.runtime:runtime-saveable-android:1.6.8@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\6bef251489f0fc420fa1f568442a9df9\transformed\runtime-saveable-release\jars\classes.jar"
-      resolved="androidx.compose.runtime:runtime-saveable-android:1.6.8"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\6bef251489f0fc420fa1f568442a9df9\transformed\runtime-saveable-release"
+      name="androidx.savedstate:savedstate-ktx:1.3.3@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\e20eebbf1dc07592a5564925f3ce0016\transformed\savedstate-ktx-1.3.3\jars\classes.jar"
+      resolved="androidx.savedstate:savedstate-ktx:1.3.3"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\e20eebbf1dc07592a5564925f3ce0016\transformed\savedstate-ktx-1.3.3"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -381,10 +394,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.savedstate:savedstate-ktx:1.2.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\4b0189ef96502ad6c8505175b508ab6e\transformed\savedstate-ktx-1.2.1\jars\classes.jar"
-      resolved="androidx.savedstate:savedstate-ktx:1.2.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\4b0189ef96502ad6c8505175b508ab6e\transformed\savedstate-ktx-1.2.1"
+      name="androidx.savedstate:savedstate-compose-android:1.3.3@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\1fe77f22ef10b75341c593868e6c9b72\transformed\savedstate-compose\jars\classes.jar"
+      resolved="androidx.savedstate:savedstate-compose-android:1.3.3"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\1fe77f22ef10b75341c593868e6c9b72\transformed\savedstate-compose"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -394,10 +407,36 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.savedstate:savedstate:1.2.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\4bd627a9048f6ce18b1b2d88bd05a714\transformed\savedstate-1.2.1\jars\classes.jar"
-      resolved="androidx.savedstate:savedstate:1.2.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\4bd627a9048f6ce18b1b2d88bd05a714\transformed\savedstate-1.2.1"
+      name="androidx.compose.runtime:runtime-annotation-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\76f2473a33a658206a7524dc17ea02ae\transformed\runtime-annotation\jars\classes.jar"
+      resolved="androidx.compose.runtime:runtime-annotation-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\76f2473a33a658206a7524dc17ea02ae\transformed\runtime-annotation"
+      manifest="AndroidManifest.xml"
+      resFolder="res"
+      assetsFolder="assets"
+      lintJar="lint.jar"
+      publicResources="public.txt"
+      symbolFile="R.txt"
+      externalAnnotations="annotations.zip"
+      proguardRules="proguard.txt"/>
+  <library
+      name="androidx.compose.runtime:runtime-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\32d33f88bca703b6dd2b1b9320f16ac2\transformed\runtime\jars\classes.jar"
+      resolved="androidx.compose.runtime:runtime-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\32d33f88bca703b6dd2b1b9320f16ac2\transformed\runtime"
+      manifest="AndroidManifest.xml"
+      resFolder="res"
+      assetsFolder="assets"
+      lintJar="lint.jar"
+      publicResources="public.txt"
+      symbolFile="R.txt"
+      externalAnnotations="annotations.zip"
+      proguardRules="proguard.txt"/>
+  <library
+      name="androidx.compose.runtime:runtime-saveable-android:1.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\0466d197c500820a754ec1ed7c201d21\transformed\runtime-saveable\jars\classes.jar"
+      resolved="androidx.compose.runtime:runtime-saveable-android:1.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\0466d197c500820a754ec1ed7c201d21\transformed\runtime-saveable"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -411,18 +450,18 @@
       jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.arch.core\core-common\2.2.0\5e1b8b81dfd5f52c56a8d53b18ca759c19a301f3\core-common-2.2.0.jar"
       resolved="androidx.arch.core:core-common:2.2.0"/>
   <library
-      name="androidx.collection:collection-jvm:1.4.0@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.collection\collection-jvm\1.4.0\e209fb7bd1183032f55a0408121c6251a81acb49\collection-jvm-1.4.0.jar"
-      resolved="androidx.collection:collection-jvm:1.4.0"/>
+      name="androidx.collection:collection-jvm:1.5.0@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.collection\collection-jvm\1.5.0\7ba2c69414d46ebc2dd76598bdd0a75c54281a57\collection-jvm-1.5.0.jar"
+      resolved="androidx.collection:collection-jvm:1.5.0"/>
   <library
-      name="androidx.annotation:annotation-jvm:1.8.0@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.annotation\annotation-jvm\1.8.0\b8a16fe526014b7941c1debaccaf9c5153692dbb\annotation-jvm-1.8.0.jar"
-      resolved="androidx.annotation:annotation-jvm:1.8.0"/>
+      name="androidx.annotation:annotation-jvm:1.9.1@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.annotation\annotation-jvm\1.9.1\b17951747e38bf3986a24431b9ba0d039958aa5f\annotation-jvm-1.9.1.jar"
+      resolved="androidx.annotation:annotation-jvm:1.9.1"/>
   <library
-      name="androidx.annotation:annotation-experimental:1.4.0@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\b602daaf2448be52ca00da64464dbe99\transformed\annotation-experimental-1.4.0\jars\classes.jar"
-      resolved="androidx.annotation:annotation-experimental:1.4.0"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\b602daaf2448be52ca00da64464dbe99\transformed\annotation-experimental-1.4.0"
+      name="androidx.annotation:annotation-experimental:1.4.1@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\d71f1968ca0d76d2de3d3896481fdfb4\transformed\annotation-experimental-1.4.1\jars\classes.jar"
+      resolved="androidx.annotation:annotation-experimental:1.4.1"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\d71f1968ca0d76d2de3d3896481fdfb4\transformed\annotation-experimental-1.4.1"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -432,34 +471,47 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlinx\kotlinx-coroutines-core-jvm\1.7.3\2b09627576f0989a436a00a4a54b55fa5026fb86\kotlinx-coroutines-core-jvm-1.7.3.jar"
-      resolved="org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3"/>
+      name="org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlinx\kotlinx-coroutines-core-jvm\1.8.1\bb0e192bd7c2b6b8217440d36e9758e377e450\kotlinx-coroutines-core-jvm-1.8.1.jar"
+      resolved="org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1"/>
   <library
-      name="org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlinx\kotlinx-coroutines-android\1.7.3\38d9cad3a0b03a10453b56577984bdeb48edeed5\kotlinx-coroutines-android-1.7.3.jar"
-      resolved="org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"/>
+      name="org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlinx\kotlinx-coroutines-android\1.8.1\73e2acdd18df99dd4849d99f188dff529fc0afe0\kotlinx-coroutines-android-1.8.1.jar"
+      resolved="org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"/>
   <library
-      name="org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.20@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlin\kotlin-stdlib-jdk8\1.8.20\73576ddf378c5b4f1f6b449fe6b119b8183fc078\kotlin-stdlib-jdk8-1.8.20.jar"
-      resolved="org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.20"/>
+      name="androidx.core:core-viewtree:1.0.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\b1ec73985a1d6c200353dce0af8ec2fe\transformed\core-viewtree-1.0.0\jars\classes.jar"
+      resolved="androidx.core:core-viewtree:1.0.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\b1ec73985a1d6c200353dce0af8ec2fe\transformed\core-viewtree-1.0.0"
+      manifest="AndroidManifest.xml"
+      resFolder="res"
+      assetsFolder="assets"
+      lintJar="lint.jar"
+      publicResources="public.txt"
+      symbolFile="R.txt"
+      externalAnnotations="annotations.zip"
+      proguardRules="proguard.txt"/>
   <library
-      name="org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.20@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlin\kotlin-stdlib-jdk7\1.8.20\3aa51faf20aae8b31e1a4bc54f8370673d7b7df4\kotlin-stdlib-jdk7-1.8.20.jar"
-      resolved="org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.20"/>
+      name="org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlinx\kotlinx-serialization-core-jvm\1.7.3\1f226780b845ff9206474c05159245d861556249\kotlinx-serialization-core-jvm-1.7.3.jar"
+      resolved="org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3"/>
   <library
-      name="org.jetbrains.kotlin:kotlin-stdlib:1.9.24@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlin\kotlin-stdlib\1.9.24\9928532f12c66ad816a625b3f9984f8368ca6d2b\kotlin-stdlib-1.9.24.jar"
-      resolved="org.jetbrains.kotlin:kotlin-stdlib:1.9.24"/>
+      name="org.jetbrains.kotlin:kotlin-stdlib:2.0.21@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains.kotlin\kotlin-stdlib\2.0.21\618b539767b4899b4660a83006e052b63f1db551\kotlin-stdlib-2.0.21.jar"
+      resolved="org.jetbrains.kotlin:kotlin-stdlib:2.0.21"/>
   <library
       name="org.jetbrains:annotations:23.0.0@jar"
       jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jetbrains\annotations\23.0.0\8cc20c07506ec18e0834947b84a864bfc094484e\annotations-23.0.0.jar"
       resolved="org.jetbrains:annotations:23.0.0"/>
   <library
+      name="org.jspecify:jspecify:1.0.0@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\org.jspecify\jspecify\1.0.0\7425a601c1c7ec76645a78d22b8c6a627edee507\jspecify-1.0.0.jar"
+      resolved="org.jspecify:jspecify:1.0.0"/>
+  <library
       name="androidx.autofill:autofill:1.0.0@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\b34fae2843035cc3a2f94a2554be8b78\transformed\autofill-1.0.0\jars\classes.jar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\f34831f63d45260f8686882d122d6a8a\transformed\autofill-1.0.0\jars\classes.jar"
       resolved="androidx.autofill:autofill:1.0.0"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\b34fae2843035cc3a2f94a2554be8b78\transformed\autofill-1.0.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\f34831f63d45260f8686882d122d6a8a\transformed\autofill-1.0.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -469,10 +521,23 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.emoji2:emoji2:1.3.0@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\jars\classes.jar;C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\jars\libs\repackaged.jar"
-      resolved="androidx.emoji2:emoji2:1.3.0"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0"
+      name="androidx.graphics:graphics-path:1.0.1@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\7094522bd012c074fc7106687707e8ca\transformed\graphics-path-1.0.1\jars\classes.jar"
+      resolved="androidx.graphics:graphics-path:1.0.1"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\7094522bd012c074fc7106687707e8ca\transformed\graphics-path-1.0.1"
+      manifest="AndroidManifest.xml"
+      resFolder="res"
+      assetsFolder="assets"
+      lintJar="lint.jar"
+      publicResources="public.txt"
+      symbolFile="R.txt"
+      externalAnnotations="annotations.zip"
+      proguardRules="proguard.txt"/>
+  <library
+      name="androidx.emoji2:emoji2:1.4.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\jars\classes.jar;C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\jars\libs\repackaged.jar"
+      resolved="androidx.emoji2:emoji2:1.4.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -483,9 +548,9 @@
       proguardRules="proguard.txt"/>
   <library
       name="androidx.customview:customview-poolingcontainer:1.0.0@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\ca320cc04769201d96ae35a18d4b1c24\transformed\customview-poolingcontainer-1.0.0\jars\classes.jar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\70aec4975570fd1ec58dc8caae027ae5\transformed\customview-poolingcontainer-1.0.0\jars\classes.jar"
       resolved="androidx.customview:customview-poolingcontainer:1.0.0"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\ca320cc04769201d96ae35a18d4b1c24\transformed\customview-poolingcontainer-1.0.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\70aec4975570fd1ec58dc8caae027ae5\transformed\customview-poolingcontainer-1.0.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -495,10 +560,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-process:2.8.4@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\5b8ea465910fd80be9fa1407ed6ac524\transformed\lifecycle-process-2.8.4\jars\classes.jar"
-      resolved="androidx.lifecycle:lifecycle-process:2.8.4"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\5b8ea465910fd80be9fa1407ed6ac524\transformed\lifecycle-process-2.8.4"
+      name="androidx.lifecycle:lifecycle-process:2.9.4@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\1b69b5d3c76c3e0e96ebabefcac385d7\transformed\lifecycle-process-2.9.4\jars\classes.jar"
+      resolved="androidx.lifecycle:lifecycle-process:2.9.4"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\1b69b5d3c76c3e0e96ebabefcac385d7\transformed\lifecycle-process-2.9.4"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -508,14 +573,18 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.lifecycle:lifecycle-common-java8:2.8.4@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.lifecycle\lifecycle-common-java8\2.8.4\2ad14aed781c4a73ed4dbb421966d408a0a06686\lifecycle-common-java8-2.8.4.jar"
-      resolved="androidx.lifecycle:lifecycle-common-java8:2.8.4"/>
+      name="androidx.lifecycle:lifecycle-common-java8:2.9.4@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.lifecycle\lifecycle-common-java8\2.9.4\86a8e6b9d0ba0c964fdc7223a38b6ce74bcb24dd\lifecycle-common-java8-2.9.4.jar"
+      resolved="androidx.lifecycle:lifecycle-common-java8:2.9.4"/>
+  <library
+      name="androidx.collection:collection-ktx:1.5.0@jar"
+      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.collection\collection-ktx\1.5.0\27c78a926a16a1bf792b2285cf2834e8caae4a07\collection-ktx-1.5.0.jar"
+      resolved="androidx.collection:collection-ktx:1.5.0"/>
   <library
       name="androidx.interpolator:interpolator:1.0.0@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\0f311b49bca424a420b7c2ea65cfd17b\transformed\interpolator-1.0.0\jars\classes.jar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\1ffa8b143b8cb172b0631e5809a8303e\transformed\interpolator-1.0.0\jars\classes.jar"
       resolved="androidx.interpolator:interpolator:1.0.0"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\0f311b49bca424a420b7c2ea65cfd17b\transformed\interpolator-1.0.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\1ffa8b143b8cb172b0631e5809a8303e\transformed\interpolator-1.0.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -525,10 +594,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.profileinstaller:profileinstaller:1.3.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\jars\classes.jar"
-      resolved="androidx.profileinstaller:profileinstaller:1.3.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1"
+      name="androidx.profileinstaller:profileinstaller:1.4.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\jars\classes.jar"
+      resolved="androidx.profileinstaller:profileinstaller:1.4.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -539,9 +608,9 @@
       proguardRules="proguard.txt"/>
   <library
       name="androidx.startup:startup-runtime:1.1.1@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\705c330e03d4e2fcb62a924d14782115\transformed\startup-runtime-1.1.1\jars\classes.jar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\2c80c0aeb2aca94173e8405c699f85ab\transformed\startup-runtime-1.1.1\jars\classes.jar"
       resolved="androidx.startup:startup-runtime:1.1.1"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\705c330e03d4e2fcb62a924d14782115\transformed\startup-runtime-1.1.1"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\2c80c0aeb2aca94173e8405c699f85ab\transformed\startup-runtime-1.1.1"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -551,27 +620,10 @@
       externalAnnotations="annotations.zip"
       proguardRules="proguard.txt"/>
   <library
-      name="androidx.tracing:tracing:1.0.0@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\3cd12336f22dc1b12fb756d64dc91d51\transformed\tracing-1.0.0\jars\classes.jar"
-      resolved="androidx.tracing:tracing:1.0.0"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\3cd12336f22dc1b12fb756d64dc91d51\transformed\tracing-1.0.0"
-      manifest="AndroidManifest.xml"
-      resFolder="res"
-      assetsFolder="assets"
-      lintJar="lint.jar"
-      publicResources="public.txt"
-      symbolFile="R.txt"
-      externalAnnotations="annotations.zip"
-      proguardRules="proguard.txt"/>
-  <library
-      name="androidx.collection:collection-ktx:1.4.0@jar"
-      jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.collection\collection-ktx\1.4.0\2ad14aed781c4a73ed4dbb421966d408a0a06686\collection-ktx-1.4.0.jar"
-      resolved="androidx.collection:collection-ktx:1.4.0"/>
-  <library
-      name="androidx.arch.core:core-runtime:2.2.0@aar"
-      jars="C:\Users\faiza\.gradle\caches\transforms-4\35b3db2516afa50d8f7eeea7a2525269\transformed\core-runtime-2.2.0\jars\classes.jar"
-      resolved="androidx.arch.core:core-runtime:2.2.0"
-      folder="C:\Users\faiza\.gradle\caches\transforms-4\35b3db2516afa50d8f7eeea7a2525269\transformed\core-runtime-2.2.0"
+      name="androidx.tracing:tracing:1.2.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\1dabf5640df23e7f2d26bda717d4ae22\transformed\tracing-1.2.0\jars\classes.jar"
+      resolved="androidx.tracing:tracing:1.2.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\1dabf5640df23e7f2d26bda717d4ae22\transformed\tracing-1.2.0"
       manifest="AndroidManifest.xml"
       resFolder="res"
       assetsFolder="assets"
@@ -584,6 +636,19 @@
       name="androidx.concurrent:concurrent-futures:1.1.0@jar"
       jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\androidx.concurrent\concurrent-futures\1.1.0\50b7fb98350d5f42a4e49704b03278542293ba48\concurrent-futures-1.1.0.jar"
       resolved="androidx.concurrent:concurrent-futures:1.1.0"/>
+  <library
+      name="androidx.arch.core:core-runtime:2.2.0@aar"
+      jars="C:\Users\faiza\.gradle\caches\transforms-4\7040d9395aa282c5bb56a1ebe5bc0ea3\transformed\core-runtime-2.2.0\jars\classes.jar"
+      resolved="androidx.arch.core:core-runtime:2.2.0"
+      folder="C:\Users\faiza\.gradle\caches\transforms-4\7040d9395aa282c5bb56a1ebe5bc0ea3\transformed\core-runtime-2.2.0"
+      manifest="AndroidManifest.xml"
+      resFolder="res"
+      assetsFolder="assets"
+      lintJar="lint.jar"
+      publicResources="public.txt"
+      symbolFile="R.txt"
+      externalAnnotations="annotations.zip"
+      proguardRules="proguard.txt"/>
   <library
       name="com.google.guava:listenablefuture:1.0@jar"
       jars="C:\Users\faiza\.gradle\caches\modules-2\files-2.1\com.google.guava\listenablefuture\1.0\c949a840a6acbc5268d088e47b04177bf90b3cad\listenablefuture-1.0.jar"

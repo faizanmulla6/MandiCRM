@@ -19,7 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,13 +45,15 @@ fun DashboardScreen(
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val activeStaff = activeUser.displayName
     var showLogoutConfirm by remember { mutableStateOf(false) }
-    var draftRefreshTick by remember { mutableStateOf(0) }
+    var draftRefreshTick by remember { mutableIntStateOf(0) }
 
     val settings = remember { db.getSettings() }
     val today = remember { db.todayISO() }
     val todayBills = remember { db.listBills(dateFilter = today) }
+    val todayAawakCount = remember(today) { db.listAawakEntries(today).size }
     val activeDraft = remember(draftRefreshTick) { db.getBillDraft() }
     val todayTotal = remember(todayBills) { todayBills.sumOf { it.grandTotal } }
     val todayBags = remember(todayBills) { todayBills.sumOf { it.totalBags } }
@@ -64,7 +69,7 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        MandiBrandLogo(size = 36.dp)
+                        MandiBrandLogo(size = 38.dp)
                         Column {
                             Text(
                                 text = settings.shopName,
@@ -75,8 +80,8 @@ fun DashboardScreen(
                             )
                             Text(
                                 text = "${activeUser.displayName} (@${activeUser.username})",
-                                fontSize = 11.5.sp,
-                                color = Color(0xFFCBD5E1)
+                                fontSize = 12.sp,
+                                color = Color(0xFFDBEAFE)
                             )
                         }
                     }
@@ -111,13 +116,13 @@ fun DashboardScreen(
                 .consumeWindowInsets(pad)
                 .verticalScroll(rememberScrollState())
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Unsaved Draft Resume Banner
             if (activeDraft != null) {
                 val draftTotal = activeDraft.items.sumOf { it.amount }
                 Card(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MandiColors.AmberSoft),
                     border = BorderStroke(1.dp, MandiColors.Amber.copy(alpha = 0.45f)),
                     modifier = Modifier
@@ -127,12 +132,12 @@ fun DashboardScreen(
                     Row(
                         modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Surface(
                             color = MandiColors.Amber.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.EditNote, contentDescription = null, tint = MandiColors.Amber)
@@ -142,7 +147,7 @@ fun DashboardScreen(
                             Text(
                                 text = "Unsaved Bill Draft",
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.sp,
+                                fontSize = 14.5.sp,
                                 color = MandiColors.Text
                             )
                             Text(
@@ -151,7 +156,8 @@ fun DashboardScreen(
                                     append("${activeDraft.items.size} item(s)")
                                     if (draftTotal > 0) append(" • ₹${String.format(Locale.US, "%.0f", draftTotal)}")
                                 },
-                                fontSize = 12.sp,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MandiColors.TextSub,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -160,17 +166,17 @@ fun DashboardScreen(
                         Button(
                             onClick = { onNavigate(AppScreen.BUYER_BILL) },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Amber)
                         ) {
-                            Text("Resume", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Resume", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         IconButton(
                             onClick = {
                                 db.clearBillDraft()
                                 draftRefreshTick++
                             },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(Icons.Default.Close, contentDescription = "Discard Draft", tint = MandiColors.TextSub, modifier = Modifier.size(18.dp))
                         }
@@ -203,41 +209,42 @@ fun DashboardScreen(
                             Text(
                                 text = "TODAY • $today",
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFCBD5E1)
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.5.sp,
+                                color = Color(0xFFDBEAFE)
                             )
-                            Surface(color = Color.White.copy(alpha = 0.16f), shape = RoundedCornerShape(999.dp)) {
+                            Surface(color = Color.White.copy(alpha = 0.18f), shape = RoundedCornerShape(999.dp)) {
                                 Text(
                                     text = "${todayBills.size} Bills • $todayBags Bags",
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = tabularStyle(
+                                        TextStyle(color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                    ),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
                         Text(
                             text = "₹ ${String.format(Locale.US, "%.2f", todayTotal)}",
-                            fontSize = 31.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            style = tabularStyle(
+                                TextStyle(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            )
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Surface(color = MandiColors.EmeraldSoft, shape = RoundedCornerShape(8.dp)) {
                                 Text(
                                     "Cash: ₹${String.format(Locale.US, "%.0f", cashTotal)}",
-                                    color = MandiColors.Emerald,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.5.sp,
+                                    style = tabularStyle(
+                                        TextStyle(color = MandiColors.Emerald, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp)
+                                    ),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                             Surface(color = MandiColors.AmberSoft, shape = RoundedCornerShape(8.dp)) {
                                 Text(
                                     "Khata: ₹${String.format(Locale.US, "%.0f", khataTotal)}",
-                                    color = MandiColors.Amber,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.5.sp,
+                                    style = tabularStyle(
+                                        TextStyle(color = MandiColors.Amber, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp)
+                                    ),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
@@ -246,14 +253,17 @@ fun DashboardScreen(
                 }
             }
 
-            // Primary Action: New Buyer Bill
+            // Primary Action: New Buyer Bill (High-contrast prominent CTA)
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MandiColors.Emerald),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigate(AppScreen.BUYER_BILL) }
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onNavigate(AppScreen.BUYER_BILL)
+                    }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
@@ -261,9 +271,9 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Surface(
-                        color = Color.White.copy(alpha = 0.2f),
+                        color = Color.White.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(50.dp)
+                        modifier = Modifier.size(52.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.AddShoppingCart, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
@@ -276,7 +286,12 @@ fun DashboardScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
-                        Text("Fast Cash / Khata • +, × Keypad • Thermal Print", fontSize = 12.5.sp, color = Color(0xFFD1FAE5))
+                        Text(
+                            "Fast Cash / Khata • +, × Keypad • Thermal Print",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFD1FAE5)
+                        )
                     }
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                 }
@@ -294,7 +309,7 @@ fun DashboardScreen(
                 )
                 DashboardGridCard(
                     title = "Farmer Report",
-                    subtitle = "Bags, Qty & PDF",
+                    subtitle = "Bags, Qty & Sales",
                     icon = Icons.Default.Assessment,
                     accent = MandiColors.Amber,
                     modifier = Modifier.weight(1f),
@@ -313,7 +328,7 @@ fun DashboardScreen(
                 )
                 DashboardGridCard(
                     title = "Printer Setup",
-                    subtitle = settings.printerName.ifBlank { "Tap to configure" },
+                    subtitle = "${settings.printerName.ifBlank { "PDF Mode" }} • ${settings.printerPaperWidth}",
                     icon = Icons.Default.Print,
                     accent = MandiColors.Emerald,
                     modifier = Modifier.weight(1f),
@@ -322,12 +337,11 @@ fun DashboardScreen(
             }
 
             // Aawak Entry Button (below the 4 cards)
-            val todayAawakCount = remember(today) { db.listAawakEntries(today).size }
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.5.dp, MandiColors.Primary.copy(alpha = 0.35f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onNavigate(AppScreen.AAWAK_ENTRY) }
@@ -355,7 +369,7 @@ fun DashboardScreen(
                         )
                         Text(
                             "$todayAawakCount today • Vehicle, Farmer & Bags",
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             color = MandiColors.TextSub
                         )
                     }
@@ -377,13 +391,15 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("RECENT TODAY", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.TextSub)
+                            Text("RECENT TODAY", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp, color = MandiColors.TextSub)
                             Text(
                                 text = "View All →",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MandiColors.Primary,
-                                modifier = Modifier.clickable { onNavigate(AppScreen.SAVED_BILLS) }
+                                modifier = Modifier
+                                    .clickable { onNavigate(AppScreen.SAVED_BILLS) }
+                                    .padding(vertical = 4.dp, horizontal = 4.dp)
                             )
                         }
                         recentBills.forEachIndexed { idx, b ->
@@ -399,8 +415,9 @@ fun DashboardScreen(
                                     ) {
                                         Text(
                                             b.buyerName,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 14.5.sp,
+                                            color = MandiColors.Text,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
@@ -413,13 +430,18 @@ fun DashboardScreen(
                                     }
                                     Text("${b.billNo} • ${b.items.size} items • ${b.totalBags} bags", fontSize = 12.sp, color = MandiColors.TextSub)
                                 }
-                                Text("₹${String.format(Locale.US, "%.0f", b.grandTotal)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = MandiColors.Primary)
+                                Text(
+                                    "₹${String.format(Locale.US, "%.0f", b.grandTotal)}",
+                                    style = tabularStyle(
+                                        TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = MandiColors.Primary)
+                                    )
+                                )
                                 IconButton(onClick = {
                                     val res = BluetoothThermalPrinter.printBill(context, settings, b)
                                     res.onSuccess { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
                                     res.onFailure { Toast.makeText(context, it.message ?: "Print failed", Toast.LENGTH_LONG).show() }
                                 }) {
-                                    Icon(Icons.Default.Print, contentDescription = "Reprint", tint = MandiColors.Emerald, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Default.Print, contentDescription = "Reprint", tint = MandiColors.Emerald, modifier = Modifier.size(22.dp))
                                 }
                             }
                             if (idx < recentBills.lastIndex) HorizontalDivider(color = MandiColors.Divider)
@@ -480,16 +502,16 @@ private fun DashboardGridCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                color = accent.copy(alpha = 0.12f),
+                color = accent.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
                 }
             }
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 12.sp, color = MandiColors.TextSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MandiColors.TextSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

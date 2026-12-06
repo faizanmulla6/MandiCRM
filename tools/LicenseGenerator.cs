@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Windows.Forms;
 
@@ -19,10 +20,11 @@ namespace MandiCRMLicenseGen {
 
         [STAThread]
         static void Main() {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+            try {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
 
-            if (!PromptOwnerPassword()) return;
+                if (!PromptOwnerPassword()) return;
 
             var form = new Form {
                 Text = "MandiCRM Owner License Generator — Cmech Droid Tech Solution",
@@ -110,6 +112,46 @@ namespace MandiCRMLicenseGen {
             });
 
             Application.Run(form);
+            } catch (Exception ex) {
+                MessageBox.Show("MandiCRM License Generator error:\n" + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        static string ResolveNodeExe() {
+            string localNode = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtime", "node.exe");
+            if (File.Exists(localNode)) return localNode;
+
+            string installedNode = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "MandiCRM", "runtime", "node.exe"
+            );
+            if (File.Exists(installedNode)) return installedNode;
+
+            // Extract bundled node.exe from embedded node_runtime.zip if present
+            string cacheDir = Path.Combine(Path.GetTempPath(), "MandiCRM_LicGen_Runtime");
+            string cachedNode = Path.Combine(cacheDir, "node.exe");
+            if (File.Exists(cachedNode)) return cachedNode;
+
+            var asm = Assembly.GetExecutingAssembly();
+            using (Stream st = asm.GetManifestResourceStream("node_runtime.zip")) {
+                if (st != null) {
+                    Directory.CreateDirectory(cacheDir);
+                    string tmpZip = Path.Combine(cacheDir, "node_runtime.zip");
+                    using (FileStream fs = File.Create(tmpZip)) { st.CopyTo(fs); }
+                    using (ZipArchive archive = ZipFile.OpenRead(tmpZip)) {
+                        foreach (ZipArchiveEntry entry in archive.Entries) {
+                            if (entry.Name.Equals("node.exe", StringComparison.OrdinalIgnoreCase)) {
+                                entry.ExtractToFile(cachedNode, true);
+                                break;
+                            }
+                        }
+                    }
+                    try { File.Delete(tmpZip); } catch {}
+                    if (File.Exists(cachedNode)) return cachedNode;
+                }
+            }
+
+            return "node";
         }
 
         static string SignLicense(string customer, string licenseId, string expiresAt, string savePath) {
@@ -130,7 +172,7 @@ namespace MandiCRMLicenseGen {
                 "process.stdout.write(key);";
 
             var psi = new ProcessStartInfo {
-                FileName = "node",
+                FileName = ResolveNodeExe(),
                 Arguments = "-e \"" + js + "\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,

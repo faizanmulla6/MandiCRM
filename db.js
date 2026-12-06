@@ -373,6 +373,17 @@ function runMigrations(db) {
   addColIfMissing('firm_settings', 'auto_backup_day', 'INTEGER NOT NULL DEFAULT 1');
   addColIfMissing('firm_settings', 'auto_backup_dir', "TEXT NOT NULL DEFAULT ''");
   addColIfMissing('firm_settings', 'last_auto_backup_month', "TEXT NOT NULL DEFAULT ''");
+  addColIfMissing('firm_settings', 'auto_logout_enabled', 'INTEGER NOT NULL DEFAULT 1');
+  addColIfMissing('firm_settings', 'auto_logout_minutes', 'INTEGER NOT NULL DEFAULT 60');
+  addColIfMissing('firm_settings', 'firm_tagline', "TEXT NOT NULL DEFAULT 'WHOLESALE VEGETABLE MERCHANT'");
+  addColIfMissing('firm_settings', 'firm_name_size', 'INTEGER NOT NULL DEFAULT 21');
+  addColIfMissing('firm_settings', 'firm_name_color', "TEXT NOT NULL DEFAULT '#1e3a8a'");
+  addColIfMissing('firm_settings', 'mobile_size', 'INTEGER NOT NULL DEFAULT 12');
+  addColIfMissing('firm_settings', 'gst_size', 'INTEGER NOT NULL DEFAULT 11');
+  addColIfMissing('firm_settings', 'address_size', 'INTEGER NOT NULL DEFAULT 12');
+  addColIfMissing('firm_settings', 'tagline_size', 'INTEGER NOT NULL DEFAULT 13');
+  addColIfMissing('firm_settings', 'print_adaptive', 'INTEGER NOT NULL DEFAULT 0');
+  addColIfMissing('firm_settings', 'print_profiles_json', "TEXT NOT NULL DEFAULT ''");
   addColIfMissing('firm_settings', 'last_auto_backup_at', "TEXT NOT NULL DEFAULT ''");
   addColIfMissing('users', 'permissions', "TEXT NOT NULL DEFAULT '{}'");
   addColIfMissing('transaction_items', 'buyer_id', 'INTEGER REFERENCES buyers(id)');

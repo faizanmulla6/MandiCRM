@@ -12,7 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobile.db", null, 7) {
+class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobile.db", null, 8) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
@@ -104,7 +104,8 @@ class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobi
                 logged_in_full_name TEXT NOT NULL DEFAULT '',
                 logged_in_role TEXT NOT NULL DEFAULT '',
                 active_bill_draft_json TEXT NOT NULL DEFAULT '',
-                buyer_commission_pct REAL NOT NULL DEFAULT 5.0
+                buyer_commission_pct REAL NOT NULL DEFAULT 5.0,
+                printer_paper_width TEXT NOT NULL DEFAULT '80mm'
             )
         """)
         db.execSQL("""
@@ -212,6 +213,9 @@ class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobi
                     )
                 """)
             } catch (_: Exception) {}
+        }
+        if (oldVersion < 8) {
+            try { db.execSQL("ALTER TABLE app_settings ADD COLUMN printer_paper_width TEXT NOT NULL DEFAULT '80mm'") } catch (_: Exception) {}
         }
     }
 
@@ -685,7 +689,7 @@ class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobi
     }
 
     fun getSettings(): AppSettings = readableDatabase.rawQuery(
-        "SELECT shop_name, shop_mobile, printer_mac, printer_name, lan_server_url, lan_sync_pin, buyer_commission_pct FROM app_settings WHERE id = 1", null
+        "SELECT shop_name, shop_mobile, printer_mac, printer_name, lan_server_url, lan_sync_pin, buyer_commission_pct, printer_paper_width FROM app_settings WHERE id = 1", null
     ).use { c ->
         if (c.moveToFirst()) {
             AppSettings(
@@ -695,7 +699,8 @@ class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobi
                 printerName = c.getString(3),
                 lanServerUrl = c.getString(4),
                 lanSyncPin = c.getString(5),
-                buyerCommissionPct = c.getDouble(6)
+                buyerCommissionPct = c.getDouble(6),
+                printerPaperWidth = c.getString(7).ifBlank { "80mm" }
             )
         } else AppSettings()
     }
@@ -709,6 +714,7 @@ class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobi
             put("lan_server_url", s.lanServerUrl.trim())
             put("lan_sync_pin", s.lanSyncPin.trim().ifBlank { "123456" })
             put("buyer_commission_pct", s.buyerCommissionPct.coerceAtLeast(0.0))
+            put("printer_paper_width", if (s.printerPaperWidth == "57mm") "57mm" else "80mm")
         }
         writableDatabase.update("app_settings", cv, "id = 1", null)
     }
@@ -976,8 +982,8 @@ class MandiDatabase(context: Context) : SQLiteOpenHelper(context, "mandicrm_mobi
     ): AawakEntry {
         val cleanDriver = driverName.trim()
         val cleanVehicle = vehicleNo.trim()
-        val cleanPaidBy = if (rentPaidBy.equals("Merchant", ignoreCase = true)) "Merchant" else "Farmer"
         val cleanStaff = staffName.trim().ifBlank { "Staff" }
+        val cleanPaidBy = rentPaidBy.trim().ifBlank { cleanStaff }
         val db = writableDatabase
         val aawakNo = nextAawakNo(aawakDate)
         val createdAt = nowStamp()

@@ -8,6 +8,7 @@ import {
   showModal,
   attachAutocomplete,
   printThermalReceipt,
+  renderMandiBrandHtml,
   printModalReceipt,
   shareOnWhatsApp,
   buildAawakWhatsAppText,
@@ -436,11 +437,23 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
                 <button type="button" class="btn btn-secondary btn-xs" id="awkLanRefreshBtn">🔄 Refresh LAN Inbox</button>
               </div>
             </div>
-            <h4 style="margin-bottom:6px;">1. Received via Wi-Fi LAN Inbox</h4>
-            <div class="table-wrap" style="max-height:200px;overflow-y:auto;margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px;">
+              <h4 style="margin:0;">1. Received via Wi-Fi LAN Inbox (Individual Entries)</h4>
+              <button type="button" class="btn btn-primary btn-xs" id="awkLanLoadSelectedBtn">📥 Load Selected Entries</button>
+            </div>
+            <div class="table-wrap" style="max-height:240px;overflow-y:auto;margin-bottom:16px;">
               <table class="data-table">
                 <thead>
-                  <tr><th>Received At</th><th>Staff</th><th>Aawak Date</th><th class="num">Entries</th><th class="num">Items</th><th>Status</th><th>Action</th></tr>
+                  <tr>
+                    <th style="width:30px;"><input type="checkbox" id="awkLanSelectAll" style="width:auto;"></th>
+                    <th>Aawak No / Time</th>
+                    <th>Staff</th>
+                    <th>Driver / Vehicle</th>
+                    <th>Date</th>
+                    <th class="num">Lots / Bags</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
                 </thead>
                 <tbody id="awkLanBatchBody"></tbody>
               </table>
@@ -457,32 +470,74 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
             const batchBody = document.getElementById('awkLanBatchBody');
 
             function renderBatches() {
-              batchBody.innerHTML = batches.length === 0
-                ? `<tr><td colspan="7" class="empty-state">No Aawak LAN batches received yet. Push from Staff Mobile App over Wi-Fi.</td></tr>`
-                : batches.map((b, idx) => `
+              const entryRows = [];
+              batches.forEach((b) => {
+                let parsed = {};
+                try { parsed = JSON.parse(b.payload_json || '{}'); } catch (_) {}
+                const entries = Array.isArray(parsed.entries) ? parsed.entries : [];
+                entries.forEach((entry, eIdx) => {
+                  const lots = Array.isArray(entry.items) ? entry.items : [];
+                  const totalBags = entry.total_bags ?? lots.reduce((s, it) => s + (Number(it.bags) || 0), 0);
+                  entryRows.push({ batch: b, entry, eIdx, lotCount: lots.length, totalBags });
+                });
+              });
+
+              batchBody.innerHTML = entryRows.length === 0
+                ? `<tr><td colspan="8" class="empty-state">No Aawak LAN entries received yet. Push from Staff Mobile App over Wi-Fi.</td></tr>`
+                : entryRows.map((row, rIdx) => `
                   <tr>
-                    <td>${esc(b.received_at)}</td>
-                    <td><strong>${esc(b.staff_name)}</strong></td>
-                    <td>${fmtDate(b.export_date)}</td>
-                    <td class="num">${b.bill_count}</td>
-                    <td class="num">${b.item_count}</td>
-                    <td><span class="badge ${b.status === 'pending' ? 'badge-warning' : 'badge-success'}">${esc(b.status)}</span></td>
+                    <td><input type="checkbox" class="awk-lan-entry-cb" data-ridx="${rIdx}" ${row.batch.status === 'pending' ? 'checked' : ''} style="width:auto;"></td>
                     <td>
-                      <button type="button" class="btn btn-primary btn-xs awk-lan-load-btn" data-idx="${idx}">Load into Grid</button>
-                      <button type="button" class="btn btn-danger btn-xs awk-lan-del-btn" data-id="${b.id}">Del</button>
+                      <strong>${esc(row.entry.aawak_no || `#${row.eIdx + 1}`)}</strong>
+                      <div style="font-size:11px;color:#64748b;">${esc(row.batch.received_at)}</div>
+                    </td>
+                    <td><strong>${esc(row.entry.staff_name || row.batch.staff_name)}</strong></td>
+                    <td>${esc(row.entry.driver_name || '—')}${row.entry.vehicle_no ? ` <small style="color:#64748b;">(${esc(row.entry.vehicle_no)})</small>` : ''}</td>
+                    <td>${fmtDate(row.entry.aawak_date || row.batch.export_date)}</td>
+                    <td class="num">${row.lotCount} / ${row.totalBags}</td>
+                    <td><span class="badge ${row.batch.status === 'pending' ? 'badge-warning' : 'badge-success'}">${esc(row.batch.status)}</span></td>
+                    <td style="white-space:nowrap;">
+                      <button type="button" class="btn btn-primary btn-xs awk-lan-load-btn" data-ridx="${rIdx}">Load</button>
+                      <button type="button" class="btn btn-danger btn-xs awk-lan-del-btn" data-id="${row.batch.id}" title="Delete entire batch">Del</button>
                     </td>
                   </tr>
                 `).join('');
 
+              const selAllCb = document.getElementById('awkLanSelectAll');
+              const rowCbs = Array.from(batchBody.querySelectorAll('.awk-lan-entry-cb'));
+              if (selAllCb) {
+                selAllCb.checked = rowCbs.length > 0 && rowCbs.every(c => c.checked);
+                selAllCb.onchange = () => {
+                  rowCbs.forEach(c => { c.checked = selAllCb.checked; });
+                };
+              }
+
               batchBody.querySelectorAll('.awk-lan-load-btn').forEach(btn => {
                 btn.onclick = async () => {
-                  const b = batches[Number(btn.dataset.idx)];
-                  const count = applyAawakPayloadToGrid(JSON.parse(b.payload_json));
-                  await api.post(`/api/mobile/lan/batches/${b.id}/mark-imported`, {}).catch(() => {});
+                  const row = entryRows[Number(btn.dataset.ridx)];
+                  if (!row) return;
+                  const count = applyAawakPayloadToGrid({ entries: [row.entry] });
+                  await api.post(`/api/mobile/lan/batches/${row.batch.id}/mark-imported`, {}).catch(() => {});
                   close();
-                  toast(`Loaded ${count} Aawak row(s) from ${b.staff_name} via LAN!`, 'success');
+                  toast(`Loaded ${count} row(s) from ${row.entry.aawak_no || 'LAN entry'}!`, 'success');
                 };
               });
+
+              const loadSelBtn = document.getElementById('awkLanLoadSelectedBtn');
+              if (loadSelBtn) {
+                loadSelBtn.onclick = async () => {
+                  const selected = rowCbs.filter(c => c.checked).map(c => entryRows[Number(c.dataset.ridx)]).filter(Boolean);
+                  if (selected.length === 0) {
+                    return toast('Select at least one Aawak entry to load.', 'error');
+                  }
+                  const count = applyAawakPayloadToGrid({ entries: selected.map(s => s.entry) });
+                  const batchIds = [...new Set(selected.map(s => s.batch.id))];
+                  await Promise.all(batchIds.map(id => api.post(`/api/mobile/lan/batches/${id}/mark-imported`, {}).catch(() => {})));
+                  close();
+                  toast(`Loaded ${count} row(s) from ${selected.length} selected Aawak entry(s)!`, 'success');
+                };
+              }
+
               batchBody.querySelectorAll('.awk-lan-del-btn').forEach(btn => {
                 btn.onclick = async () => {
                   await api.del(`/api/mobile/lan/batches/${btn.dataset.id}`);
@@ -634,12 +689,7 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
           bodyHtml: `
             <div class="mandi-bill">
               <div class="mandi-bill-top">
-                <div class="mandi-bill-brand">
-                  <div>
-                    <h2>${esc(ctx.firm?.firm_name || 'WHOLESALE VEGETABLE MERCHANT')}</h2>
-                    <div class="cat">AAWAK (ARRIVAL STOCK) SLIP</div>
-                  </div>
-                </div>
+                ${renderMandiBrandHtml(ctx.firm, 'AAWAK (ARRIVAL STOCK) SLIP')}
               </div>
               <div class="mandi-meta-row">
                 <div>
@@ -689,8 +739,8 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
           onMount: (close) => {
             document.getElementById('awkCloseBtn').onclick = close;
             document.getElementById('awkWaBtn').onclick = () => shareOnWhatsApp('', buildAawakWhatsAppText(ctx.firm, entry));
-            document.getElementById('awkThBtn').onclick = () => printThermalReceipt(renderThermalAawakHtml(ctx.firm, entry), ctx.firm);
-            document.getElementById('awkA4Btn').onclick = () => printModalReceipt(ctx.firm);
+            document.getElementById('awkThBtn').onclick = () => printThermalReceipt(renderThermalAawakHtml(ctx.firm, entry), ctx.firm, 'aawak');
+            document.getElementById('awkA4Btn').onclick = () => printModalReceipt(ctx.firm, 'aawak');
           }
         });
       });
@@ -1142,14 +1192,7 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
             <div class="mandi-bill">
               <div class="mandi-bill-top">
                 <div class="mandi-bill-logo-wrap"><img src="${ctx.firm?.logo_data || '/logo.svg'}" class="mandi-bill-logo" alt="Logo"></div>
-                <div class="mandi-bill-brand">
-                  <div>
-                    <h2>${esc(ctx.firm?.firm_name || 'WHOLESALE VEGETABLE MERCHANT')}</h2>
-                    ${ctx.firm?.address ? `<div class="sub">${esc(ctx.firm.address)}</div>` : ''}
-                    ${ctx.firm?.mobile_no ? `<div class="sub">Phone: ${esc(ctx.firm.mobile_no)}</div>` : ''}
-                    <div class="cat">FARMER STOCK ADJUSTMENT RECEIPT (DAMAGED / SPOILED)</div>
-                  </div>
-                </div>
+                ${renderMandiBrandHtml(ctx.firm, 'FARMER STOCK ADJUSTMENT RECEIPT (DAMAGED / SPOILED)')}
                 <div style="width:72px;text-align:right;font-size:11.5px;font-weight:600;">Farmer Copy</div>
               </div>
               <div class="mandi-meta-row">
@@ -1188,8 +1231,8 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
           onMount: (close) => {
             document.getElementById('adjCloseBtn').onclick = close;
             document.getElementById('adjWaBtn').onclick = () => shareOnWhatsApp(a.farmer_mobile || '', waMsg);
-            document.getElementById('adjThBtn').onclick = () => printThermalReceipt(thermalHtml, ctx.firm);
-            document.getElementById('adjA4Btn').onclick = () => printModalReceipt(ctx.firm);
+            document.getElementById('adjThBtn').onclick = () => printThermalReceipt(thermalHtml, ctx.firm, 'farmer');
+            document.getElementById('adjA4Btn').onclick = () => printModalReceipt(ctx.firm, 'farmer');
           }
         });
       });

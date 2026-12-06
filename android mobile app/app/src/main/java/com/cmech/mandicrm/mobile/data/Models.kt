@@ -77,7 +77,8 @@ data class AppSettings(
     val printerName: String = "",
     val lanServerUrl: String = "http://192.168.1.100:5050",
     val lanSyncPin: String = "123456",
-    val buyerCommissionPct: Double = 5.0
+    val buyerCommissionPct: Double = 5.0,
+    val printerPaperWidth: String = "80mm"
 )
 
 data class StaffUser(

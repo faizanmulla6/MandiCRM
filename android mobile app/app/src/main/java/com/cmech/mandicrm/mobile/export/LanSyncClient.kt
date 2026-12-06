@@ -13,11 +13,23 @@ import java.net.URLEncoder
 object LanSyncClient {
 
     private fun normalizeBaseUrl(rawUrl: String): String {
-        val u = rawUrl.trim().trimEnd('/')
+        var u = rawUrl.trim().trimEnd('/')
+        if (u.isNotEmpty() && !u.startsWith("http://", ignoreCase = true) && !u.startsWith("https://", ignoreCase = true)) {
+            u = "http://$u"
+        }
         require(u.startsWith("http://") || u.startsWith("https://")) {
             "Enter a valid Desktop URL starting with http:// (e.g. http://192.168.1.5:5050)"
         }
         return u
+    }
+
+    private fun friendlyLanError(prefix: String, e: Exception): String {
+        val msg = e.message.orEmpty()
+        return if (e is java.net.SocketTimeoutException || msg.contains("timed out", ignoreCase = true) || msg.contains("after ", ignoreCase = true)) {
+            "$prefix: Cannot reach Desktop PC. Check that both devices are on the same Wi-Fi, the PC IP/port (:5050) is correct, and Windows Firewall allows MandiCRM / port 5050."
+        } else {
+            "$prefix: $msg"
+        }
     }
 
     suspend fun pullMastersOverLan(serverUrl: String, pin: String): Result<String> = withContext(Dispatchers.IO) {
@@ -26,8 +38,8 @@ object LanSyncClient {
             val qPin = URLEncoder.encode(pin.trim(), "UTF-8")
             val conn = (URL("$base/api/mobile/lan/masters?pin=$qPin").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 6000
-                readTimeout = 10000
+                connectTimeout = 10000
+                readTimeout = 12000
                 setRequestProperty("X-Mandi-Sync-Pin", pin.trim())
             }
             val code = conn.responseCode
@@ -39,7 +51,7 @@ object LanSyncClient {
             }
             Result.success(body)
         } catch (e: Exception) {
-            Result.failure(IllegalStateException("LAN connection failed: ${e.message}"))
+            Result.failure(IllegalStateException(friendlyLanError("LAN connection failed", e)))
         }
     }
 
@@ -55,8 +67,8 @@ object LanSyncClient {
             val jsonPayload = SyncAndPdfExporter.buildJsonString(dateIso, activeStaff, bills)
             val conn = (URL("$base/api/mobile/lan/push-bills").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 6000
-                readTimeout = 10000
+                connectTimeout = 10000
+                readTimeout = 12000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("X-Mandi-Sync-Pin", pin.trim())
@@ -74,7 +86,7 @@ object LanSyncClient {
             val iCount = resObj.optInt("item_count", 0)
             Result.success("Synced $bCount bill(s) ($iCount item(s)) to Desktop PC!")
         } catch (e: Exception) {
-            Result.failure(IllegalStateException("LAN sync failed: ${e.message}"))
+            Result.failure(IllegalStateException(friendlyLanError("LAN sync failed", e)))
         }
     }
 
@@ -90,8 +102,8 @@ object LanSyncClient {
             val jsonPayload = SyncAndPdfExporter.buildAawakJsonString(dateIso, activeStaff, entries)
             val conn = (URL("$base/api/mobile/lan/push-aawak").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 6000
-                readTimeout = 10000
+                connectTimeout = 10000
+                readTimeout = 12000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("X-Mandi-Sync-Pin", pin.trim())
@@ -109,7 +121,7 @@ object LanSyncClient {
             val iCount = resObj.optInt("item_count", 0)
             Result.success("Synced $eCount Aawak entry(s) ($iCount lot(s)) to Desktop PC!")
         } catch (e: Exception) {
-            Result.failure(IllegalStateException("LAN Aawak sync failed: ${e.message}"))
+            Result.failure(IllegalStateException(friendlyLanError("LAN Aawak sync failed", e)))
         }
     }
 }

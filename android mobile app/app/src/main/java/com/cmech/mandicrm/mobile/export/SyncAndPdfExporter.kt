@@ -253,12 +253,17 @@ object SyncAndPdfExporter {
         settings: AppSettings,
         bill: Bill
     ): File {
-        val pageWidth = 226 // ~80mm at 72 dpi
-        val margin = 10f
+        val is57 = settings.printerPaperWidth == "57mm"
+        val pageWidth = if (is57) 162 else 226 // 57mm (~162pt) or 80mm (~226pt) at 72 dpi
+        val margin = if (is57) 6f else 10f
         val rightEdge = pageWidth - margin
         val commPct = settings.buyerCommissionPct.coerceAtLeast(0.0)
-        val itemsHeight = bill.items.fold(0) { acc, item -> acc + if (item.qtyExpr.isNotEmpty()) 24 else 14 }
-        val estimatedHeight = (230 + itemsHeight + if (commPct > 0.0) 14 else 0).coerceAtLeast(300)
+        val itemsHeight = if (is57) {
+            bill.items.fold(0) { acc, item -> acc + if (item.qtyExpr.isNotEmpty()) 34 else 24 }
+        } else {
+            bill.items.fold(0) { acc, item -> acc + if (item.qtyExpr.isNotEmpty()) 24 else 14 }
+        }
+        val estimatedHeight = ((if (is57) 265 else 230) + itemsHeight + if (commPct > 0.0) 14 else 0).coerceAtLeast(320)
 
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, estimatedHeight, 1).create()
@@ -266,43 +271,43 @@ object SyncAndPdfExporter {
         val canvas = page.canvas
 
         val centerBold = Paint().apply {
-            textSize = 11f
+            textSize = if (is57) 9f else 11f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             color = Color.BLACK
             textAlign = Paint.Align.CENTER
         }
         val centerSub = Paint().apply {
-            textSize = 8.5f
+            textSize = if (is57) 7f else 8.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             color = Color.BLACK
             textAlign = Paint.Align.CENTER
         }
         val leftText = Paint().apply {
-            textSize = 8.5f
+            textSize = if (is57) 6.8f else 8.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             color = Color.BLACK
             textAlign = Paint.Align.LEFT
         }
         val leftBold = Paint().apply {
-            textSize = 8.5f
+            textSize = if (is57) 6.8f else 8.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             color = Color.BLACK
             textAlign = Paint.Align.LEFT
         }
         val rightText = Paint().apply {
-            textSize = 8.5f
+            textSize = if (is57) 6.8f else 8.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             color = Color.BLACK
             textAlign = Paint.Align.RIGHT
         }
         val rightBold = Paint().apply {
-            textSize = 9.5f
+            textSize = if (is57) 7.6f else 9.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             color = Color.BLACK
             textAlign = Paint.Align.RIGHT
         }
         val smallSub = Paint().apply {
-            textSize = 7.2f
+            textSize = if (is57) 6f else 7.2f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             color = Color.DKGRAY
             textAlign = Paint.Align.LEFT
@@ -315,59 +320,101 @@ object SyncAndPdfExporter {
         val cx = pageWidth / 2f
         var y = 18f
 
-        canvas.drawText(settings.shopName.uppercase(Locale.US).take(26), cx, y, centerBold)
+        canvas.drawText(settings.shopName.uppercase(Locale.US).take(if (is57) 22 else 26), cx, y, centerBold)
         y += 12f
         if (settings.shopMobile.isNotBlank()) {
             canvas.drawText("Ph: ${settings.shopMobile}", cx, y, centerSub)
             y += 11f
         }
-        canvas.drawText("BUYER BILL / RECEIPT (${bill.paymentMode.uppercase(Locale.US)})", cx, y, centerBold.apply { textSize = 9f })
+        canvas.drawText("BUYER BILL (${bill.paymentMode.uppercase(Locale.US)})", cx, y, centerBold.apply { textSize = if (is57) 7.5f else 9f })
         y += 6f
         canvas.drawLine(margin, y, rightEdge, y, dashPaint)
         y += 12f
 
-        canvas.drawText("Date: ${bill.billDate}", margin, y, leftText)
-        canvas.drawText("Bill: ${bill.billNo}", rightEdge, y, rightText)
-        y += 11f
-        canvas.drawText("Buyer: ${bill.buyerName.take(24)}", margin, y, leftBold)
-        y += 11f
-        canvas.drawText("Staff: ${bill.staffName.take(24)}", margin, y, leftText)
-        y += 6f
-        canvas.drawLine(margin, y, rightEdge, y, dashPaint)
-        y += 11f
+        if (is57) {
+            canvas.drawText("Date: ${bill.billDate}", margin, y, leftText)
+            y += 10f
+            canvas.drawText("Bill: ${bill.billNo}", margin, y, leftText)
+            y += 10f
+            canvas.drawText("Buyer: ${bill.buyerName.take(22)}", margin, y, leftBold)
+            y += 10f
+            canvas.drawText("Staff: ${bill.staffName.take(22)}", margin, y, leftText)
+            y += 6f
+            canvas.drawLine(margin, y, rightEdge, y, dashPaint)
+            y += 10f
 
-        // Table Header: Item | Bg | Qty | Rate | Amt
-        canvas.drawText("Item", margin, y, leftBold)
-        canvas.drawText("Bg", 104f, y, rightBold.apply { textSize = 8.2f })
-        canvas.drawText("Qty", 138f, y, rightBold)
-        canvas.drawText("Rate", 174f, y, rightBold)
-        canvas.drawText("Amt", rightEdge, y, rightBold)
-        y += 5f
-        canvas.drawLine(margin, y, rightEdge, y, dashPaint)
-        y += 11f
+            // Clean 57mm 2-line item layout (zero column overlap)
+            canvas.drawText("Item / Details", margin, y, leftBold)
+            canvas.drawText("Amt (Rs)", rightEdge, y, rightBold.apply { textSize = 7.2f })
+            y += 5f
+            canvas.drawLine(margin, y, rightEdge, y, dashPaint)
+            y += 10f
 
-        for (it in bill.items) {
-            canvas.drawText(it.vegetableName.take(12), margin, y, leftText)
-            canvas.drawText(it.bags.toString(), 104f, y, rightText)
-            canvas.drawText(String.format(Locale.US, "%.1f", it.qty), 138f, y, rightText)
-            canvas.drawText(String.format(Locale.US, "%.0f", it.rate), 174f, y, rightText)
-            canvas.drawText(String.format(Locale.US, "%.2f", it.amount), rightEdge, y, rightText)
-            if (it.qtyExpr.isNotEmpty()) {
+            bill.items.forEachIndexed { idx, it ->
+                canvas.drawText("${idx + 1}. ${it.vegetableName.take(16)}", margin, y, leftBold)
+                canvas.drawText(String.format(Locale.US, "%.2f", it.amount), rightEdge, y, rightText)
                 y += 10f
-                canvas.drawText("(${it.qtyExpr})", margin + 4f, y, smallSub)
+                val qtyStr = String.format(Locale.US, "%.1f", it.qty)
+                val rateStr = String.format(Locale.US, "%.0f", it.rate)
+                canvas.drawText("  ${it.bags}Bg x ${qtyStr}${it.unit} @${rateStr}", margin, y, smallSub)
+                if (it.qtyExpr.isNotEmpty()) {
+                    y += 9f
+                    canvas.drawText("  (${it.qtyExpr.take(24)})", margin, y, smallSub)
+                }
                 y += 11f
-            } else {
-                y += 13f
             }
-        }
 
-        canvas.drawLine(margin, y, rightEdge, y, dashPaint)
-        y += 12f
-        canvas.drawText("Total", margin, y, leftBold)
-        canvas.drawText(bill.totalBags.toString(), 104f, y, rightBold)
-        canvas.drawText(String.format(Locale.US, "%.1f", bill.totalQty), 138f, y, rightBold)
-        canvas.drawText(String.format(Locale.US, "%.2f", bill.grandTotal), rightEdge, y, rightBold)
-        y += 12f
+            canvas.drawLine(margin, y, rightEdge, y, dashPaint)
+            y += 11f
+            canvas.drawText("Bags: ${bill.totalBags} | Qty: ${String.format(Locale.US, "%.1f", bill.totalQty)}", margin, y, leftText)
+            y += 10f
+            canvas.drawText("Gross Total:", margin, y, leftBold)
+            canvas.drawText(String.format(Locale.US, "%.2f", bill.grandTotal), rightEdge, y, rightBold)
+            y += 12f
+        } else {
+            canvas.drawText("Date: ${bill.billDate}", margin, y, leftText)
+            canvas.drawText("Bill: ${bill.billNo}", rightEdge, y, rightText)
+            y += 11f
+            canvas.drawText("Buyer: ${bill.buyerName.take(24)}", margin, y, leftBold)
+            y += 11f
+            canvas.drawText("Staff: ${bill.staffName.take(24)}", margin, y, leftText)
+            y += 6f
+            canvas.drawLine(margin, y, rightEdge, y, dashPaint)
+            y += 11f
+
+            // Table Header: Item | Bg | Qty | Rate | Amt
+            canvas.drawText("Item", margin, y, leftBold)
+            canvas.drawText("Bg", 104f, y, rightBold.apply { textSize = 8.2f })
+            canvas.drawText("Qty", 138f, y, rightBold)
+            canvas.drawText("Rate", 174f, y, rightBold)
+            canvas.drawText("Amt", rightEdge, y, rightBold)
+            y += 5f
+            canvas.drawLine(margin, y, rightEdge, y, dashPaint)
+            y += 11f
+
+            for (it in bill.items) {
+                canvas.drawText(it.vegetableName.take(12), margin, y, leftText)
+                canvas.drawText(it.bags.toString(), 104f, y, rightText)
+                canvas.drawText(String.format(Locale.US, "%.1f", it.qty), 138f, y, rightText)
+                canvas.drawText(String.format(Locale.US, "%.0f", it.rate), 174f, y, rightText)
+                canvas.drawText(String.format(Locale.US, "%.2f", it.amount), rightEdge, y, rightText)
+                if (it.qtyExpr.isNotEmpty()) {
+                    y += 10f
+                    canvas.drawText("(${it.qtyExpr})", margin + 4f, y, smallSub)
+                    y += 11f
+                } else {
+                    y += 13f
+                }
+            }
+
+            canvas.drawLine(margin, y, rightEdge, y, dashPaint)
+            y += 12f
+            canvas.drawText("Total", margin, y, leftBold)
+            canvas.drawText(bill.totalBags.toString(), 104f, y, rightBold)
+            canvas.drawText(String.format(Locale.US, "%.1f", bill.totalQty), 138f, y, rightBold)
+            canvas.drawText(String.format(Locale.US, "%.2f", bill.grandTotal), rightEdge, y, rightBold)
+            y += 12f
+        }
 
         val commAmt = QtyExprEvaluator.round2(bill.grandTotal * (commPct / 100.0))
         val netAmt = QtyExprEvaluator.round2(bill.grandTotal + commAmt)
@@ -378,8 +425,8 @@ object SyncAndPdfExporter {
             y += 12f
         }
 
-        canvas.drawText("Net Bill Amt:", margin, y, leftBold.apply { textSize = 9.5f })
-        canvas.drawText("Rs.${String.format(Locale.US, "%.2f", netAmt)}", rightEdge, y, rightBold.apply { textSize = 9.5f })
+        canvas.drawText("Net Bill Amt:", margin, y, leftBold.apply { textSize = if (is57) 8.2f else 9.5f })
+        canvas.drawText("Rs.${String.format(Locale.US, "%.2f", netAmt)}", rightEdge, y, rightBold.apply { textSize = if (is57) 8.2f else 9.5f })
         y += 8f
         canvas.drawLine(margin, y, rightEdge, y, dashPaint)
         y += 12f

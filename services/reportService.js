@@ -36,9 +36,11 @@ function getDashboardStats(db, todayDate) {
   };
 }
 
-function getFarmerDayReceipts(db, date, farmerId = null) {
-  const where = ['t.txn_date = ?'];
-  const params = [date];
+function getFarmerDayReceipts(db, dateOrRange, farmerId = null) {
+  const fromDate = typeof dateOrRange === 'object' ? (dateOrRange.fromDate || dateOrRange.date) : dateOrRange;
+  const toDate = typeof dateOrRange === 'object' ? (dateOrRange.toDate || fromDate) : dateOrRange;
+  const where = ['t.txn_date >= ?', 't.txn_date <= ?'];
+  const params = [fromDate, toDate];
   if (farmerId) {
     where.push('ti.farmer_id = ?');
     params.push(Number(farmerId));
@@ -65,8 +67,8 @@ function getFarmerDayReceipts(db, date, farmerId = null) {
     ORDER BY f.name COLLATE NOCASE ASC, t.entry_seq ASC, ti.sl_no ASC
   `).all(...params);
 
-  const dedWhere = ['t.txn_date = ?'];
-  const dedParams = [date];
+  const dedWhere = ['t.txn_date >= ?', 't.txn_date <= ?'];
+  const dedParams = [fromDate, toDate];
   if (farmerId) {
     dedWhere.push('tfd.farmer_id = ?');
     dedParams.push(Number(farmerId));
@@ -90,23 +92,23 @@ function getFarmerDayReceipts(db, date, farmerId = null) {
         FROM transaction_items ti2
         JOIN transactions t2 ON t2.id = ti2.transaction_id
         WHERE ti2.farmer_id = ? AND t2.txn_date < ?
-      `).get(it.farmer_id, date);
+      `).get(it.farmer_id, fromDate);
       const priorDed = db.prepare(`
         SELECT COALESCE(SUM(tfd2.hamali_amount + tfd2.transport_amount), 0) AS d
         FROM transaction_farmer_deductions tfd2
         JOIN transactions t2 ON t2.id = tfd2.transaction_id
         WHERE tfd2.farmer_id = ? AND t2.txn_date < ?
-      `).get(it.farmer_id, date);
+      `).get(it.farmer_id, fromDate);
       const priorPay = db.prepare(`
         SELECT COALESCE(SUM(amount), 0) AS p
         FROM farmer_payments WHERE farmer_id = ? AND payment_date < ?
-      `).get(it.farmer_id, date);
+      `).get(it.farmer_id, fromDate);
       const todayPay = db.prepare(`
         SELECT
           COALESCE(SUM(CASE WHEN payment_type = 'advance' THEN amount ELSE 0 END), 0) AS adv,
           COALESCE(SUM(CASE WHEN payment_type = 'payment' THEN amount ELSE 0 END), 0) AS paid
-        FROM farmer_payments WHERE farmer_id = ? AND payment_date = ?
-      `).get(it.farmer_id, date);
+        FROM farmer_payments WHERE farmer_id = ? AND payment_date >= ? AND payment_date <= ?
+      `).get(it.farmer_id, fromDate, toDate);
 
       const opBalance = round2((it.farmer_opening_balance || 0) + (priorGross?.s || 0) - (priorDed?.d || 0) - (priorPay?.p || 0));
 
@@ -115,7 +117,9 @@ function getFarmerDayReceipts(db, date, farmerId = null) {
         farmer_name: it.farmer_name,
         farmer_mobile: it.farmer_mobile,
         farmer_village: it.farmer_village,
-        date,
+        date: fromDate,
+        from_date: fromDate,
+        to_date: toDate,
         op_balance: opBalance,
         advances_given: round2(todayPay?.adv || 0),
         payments_paid: round2(todayPay?.paid || 0),
@@ -167,9 +171,11 @@ function getFarmerDayReceipts(db, date, farmerId = null) {
   return receipts;
 }
 
-function getBuyerDayReceipts(db, date, buyerId = null) {
-  const where = ['t.txn_date = ?'];
-  const params = [date];
+function getBuyerDayReceipts(db, dateOrRange, buyerId = null) {
+  const fromDate = typeof dateOrRange === 'object' ? (dateOrRange.fromDate || dateOrRange.date) : dateOrRange;
+  const toDate = typeof dateOrRange === 'object' ? (dateOrRange.toDate || fromDate) : dateOrRange;
+  const where = ['t.txn_date >= ?', 't.txn_date <= ?'];
+  const params = [fromDate, toDate];
   if (buyerId) {
     where.push('COALESCE(ti.buyer_id, t.buyer_id) = ?');
     params.push(Number(buyerId));
@@ -207,10 +213,10 @@ function getBuyerDayReceipts(db, date, buyerId = null) {
         FROM transaction_items ti2
         JOIN transactions t2 ON t2.id = ti2.transaction_id
         WHERE COALESCE(ti2.buyer_id, t2.buyer_id) = ? AND t2.txn_date < ?
-      `).get(bId, date);
+      `).get(bId, fromDate);
       const totalReceipts = db.prepare(`
         SELECT COALESCE(SUM(amount), 0) AS r FROM buyer_payments WHERE buyer_id = ? AND payment_date <= ?
-      `).get(bId, date);
+      `).get(bId, toDate);
       const opBal = round2((it.buyer_opening_balance || 0) + (priorSales?.s || 0));
       const recAmt = round2(totalReceipts?.r || 0);
 
@@ -219,7 +225,9 @@ function getBuyerDayReceipts(db, date, buyerId = null) {
         buyer_name: it.buyer_name,
         buyer_mobile: it.buyer_mobile,
         buyer_address: it.buyer_address,
-        date,
+        date: fromDate,
+        from_date: fromDate,
+        to_date: toDate,
         commission_pct: it.txn_comm_pct,
         op_balance: opBal,
         receipts_amount: recAmt,

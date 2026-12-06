@@ -995,11 +995,76 @@ test('End-to-end Wholesale Vegetable Commission CRM workflow', async () => {
     assert.ok(!billBatchesRes.data.batches.some(b => b.id === aawakPushRes.data.batch_id));
 
     for (const sz of ['4x6', '5x7']) {
-      const psRes = await client.put('/api/settings/firm', { print_page_size: sz, print_orientation: 'landscape' });
+      const psRes = await client.put('/api/settings/firm', { print_page_size: sz, print_orientation: 'landscape', print_adaptive: 1 });
       assert.equal(psRes.status, 200);
       assert.equal(psRes.data.firm.print_page_size, sz);
       assert.equal(psRes.data.firm.print_orientation, 'landscape');
+      assert.equal(psRes.data.firm.print_adaptive, 1);
     }
+
+    // 30. Staff Ledger excludes Cmech Superadmin + Auto Logout settings
+    const staffLedgersRes = await client.get('/api/ledgers/staff');
+    assert.equal(staffLedgersRes.status, 200);
+    assert.ok(!staffLedgersRes.data.ledgers.some(s => {
+      const n = String(s.staff_name || '').toLowerCase();
+      return n === 'cmech' || n === 'cmech superadmin';
+    }));
+
+    const autoLogoutRes = await client.put('/api/settings/firm', {
+      auto_logout_enabled: 0,
+      auto_logout_minutes: 90,
+      firm_tagline: 'FRESH APMC TRADERS',
+      firm_name_size: 26,
+      firm_name_color: '#b91c1c',
+      mobile_size: 14,
+      gst_size: 12,
+      address_size: 13,
+      tagline_size: 15
+    });
+    assert.equal(autoLogoutRes.status, 200);
+    assert.equal(autoLogoutRes.data.firm.auto_logout_enabled, 0);
+    assert.equal(autoLogoutRes.data.firm.auto_logout_minutes, 90);
+    assert.equal(autoLogoutRes.data.firm.firm_tagline, 'FRESH APMC TRADERS');
+    assert.equal(autoLogoutRes.data.firm.firm_name_size, 26);
+    assert.equal(autoLogoutRes.data.firm.firm_name_color, '#b91c1c');
+    assert.equal(autoLogoutRes.data.firm.mobile_size, 14);
+    assert.equal(autoLogoutRes.data.firm.gst_size, 12);
+    assert.equal(autoLogoutRes.data.firm.address_size, 13);
+    assert.equal(autoLogoutRes.data.firm.tagline_size, 15);
+
+    // 31. All 4 ledger payment endpoints support fromDate/toDate filtering
+    for (const ep of ['/api/payments/farmers', '/api/payments/buyers', '/api/ledgers/staff/settlements', '/api/payments/transporters']) {
+      const rOk = await client.get(`${ep}?fromDate=${aawakDate}&toDate=${aawakDate}`);
+      assert.equal(rOk.status, 200);
+      const rFuture = await client.get(`${ep}?fromDate=2099-01-01&toDate=2099-01-02`);
+      assert.equal(rFuture.status, 200);
+      const arr = rFuture.data.payments || rFuture.data.settlements;
+      assert.equal(arr.length, 0);
+    }
+
+    // 32. Separate per-receipt print profiles (buyer, farmer, aawak, ledger)
+    const profilesPayload = {
+      buyer: { pageSize: '80mm', orientation: 'portrait', margin: '2mm', fontScale: 100, showLogo: true, adaptivePrint: false },
+      farmer: { pageSize: '4x6', orientation: 'portrait', margin: '4mm', fontScale: 90, showLogo: true, adaptivePrint: true },
+      aawak: { pageSize: 'A5', orientation: 'landscape', margin: '6mm', fontScale: 100, showLogo: true, adaptivePrint: false },
+      ledger: { pageSize: 'A4', orientation: 'portrait', margin: '8mm', fontScale: 100, showLogo: true, adaptivePrint: false },
+    };
+    const profRes = await client.put('/api/settings/firm', { print_profiles_json: profilesPayload });
+    assert.equal(profRes.status, 200);
+    const savedProfs = JSON.parse(profRes.data.firm.print_profiles_json);
+    assert.equal(savedProfs.buyer.pageSize, '80mm');
+    assert.equal(savedProfs.farmer.pageSize, '4x6');
+    assert.equal(savedProfs.farmer.adaptivePrint, true);
+    assert.equal(savedProfs.aawak.pageSize, 'A5');
+    assert.equal(savedProfs.ledger.pageSize, 'A4');
+
+    // 33. Farmer Day & Buyer Day Receipts support fromDate / toDate range
+    const fdRangeRes = await client.get(`/api/reports/farmer-day?fromDate=2026-01-01&toDate=${aawakDate}`);
+    assert.equal(fdRangeRes.status, 200);
+    assert.ok(Array.isArray(fdRangeRes.data.receipts));
+    const bdRangeRes = await client.get(`/api/reports/buyer-day?fromDate=2026-01-01&toDate=${aawakDate}`);
+    assert.equal(bdRangeRes.status, 200);
+    assert.ok(Array.isArray(bdRangeRes.data.receipts));
   } finally {
     db.close();
     try { fs.unlinkSync(tmpDb); } catch (_) {}

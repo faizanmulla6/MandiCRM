@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Sync
@@ -23,6 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -34,25 +37,32 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * Clean, balanced APMC / MandiCRM palette.
+ */
 object MandiColors {
     val Bg = Color(0xFFF3F6FB)
     val Card = Color(0xFFFFFFFF)
     val CardMuted = Color(0xFFF8FAFC)
-    val Primary = Color(0xFF0F296B)      // Deep high-contrast APMC Navy
-    val PrimaryMid = Color(0xFF1E40AF)
-    val PrimarySoft = Color(0xFFE0E7FF)
-    val Emerald = Color(0xFF059669)      // Cash / Save / Positive
-    val EmeraldBright = Color(0xFF10B981)
-    val EmeraldSoft = Color(0xFFD1FAE5)
-    val Amber = Color(0xFFD97706)        // Khata / Draft / Warning
+    val Primary = Color(0xFF28589C)      // Comfortable Slate-Cobalt Blue
+    val PrimaryMid = Color(0xFF3E72BD)
+    val PrimarySoft = Color(0xFFE6EFFC)
+    val Emerald = Color(0xFF198762)      // Comfortable Sage-Emerald Green
+    val EmeraldBright = Color(0xFF2FA87E)
+    val EmeraldSoft = Color(0xFFDDF5EB)
+    val Amber = Color(0xFFD97706)        // Khata / Shillak / Draft
+    val AmberBright = Color(0xFFF59E0B)
     val AmberSoft = Color(0xFFFEF3C7)
     val Violet = Color(0xFF6D28D9)
     val VioletSoft = Color(0xFFEDE9FE)
@@ -62,26 +72,194 @@ object MandiColors {
     val TextSub = Color(0xFF475569)
     val Border = Color(0xFFCBD5E1)
     val Divider = Color(0xFFE2E8F0)
+    val KeypadBg = Color(0xFFF8FAFC)
 }
+
+/** Tabular numerals text style so live weights, rates, and rupee totals never jitter. */
+fun tabularStyle(base: TextStyle = TextStyle.Default): TextStyle =
+    base.copy(fontFeatureSettings = "tnum")
+
+val MandiTypography = Typography(
+    headlineSmall = TextStyle(
+        fontSize = 22.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.3).sp,
+        color = MandiColors.Text
+    ),
+    titleLarge = TextStyle(
+        fontSize = 18.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.2).sp,
+        color = MandiColors.Text
+    ),
+    titleMedium = TextStyle(
+        fontSize = 15.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = MandiColors.Text
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        color = MandiColors.Text
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.Medium,
+        color = MandiColors.TextSub
+    ),
+    labelLarge = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.2.sp
+    ),
+    labelSmall = TextStyle(
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.4.sp
+    )
+)
 
 @Composable
 fun MandiTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = MandiColors.Primary,
-            secondary = MandiColors.Emerald,
-            tertiary = MandiColors.Amber,
-            background = MandiColors.Bg,
-            surface = MandiColors.Card,
-            surfaceVariant = MandiColors.CardMuted,
             onPrimary = Color.White,
+            primaryContainer = MandiColors.PrimarySoft,
+            onPrimaryContainer = MandiColors.Primary,
+            secondary = MandiColors.Emerald,
             onSecondary = Color.White,
+            secondaryContainer = MandiColors.EmeraldSoft,
+            onSecondaryContainer = MandiColors.Emerald,
+            tertiary = MandiColors.Amber,
+            onTertiary = Color.White,
+            tertiaryContainer = MandiColors.AmberSoft,
+            onTertiaryContainer = MandiColors.Amber,
+            error = MandiColors.Danger,
+            onError = Color.White,
+            errorContainer = MandiColors.DangerSoft,
+            onErrorContainer = MandiColors.Danger,
+            background = MandiColors.Bg,
             onBackground = MandiColors.Text,
+            surface = MandiColors.Card,
             onSurface = MandiColors.Text,
-            outline = MandiColors.Border
+            surfaceVariant = MandiColors.CardMuted,
+            onSurfaceVariant = MandiColors.TextSub,
+            outline = MandiColors.Border,
+            outlineVariant = MandiColors.Divider
         ),
+        typography = MandiTypography,
         content = content
     )
+}
+
+/**
+ * High-contrast Material 3 Segmented Button toggle for rapid binary/ternary market selections
+ * (e.g. Cash vs Khata, Fresh vs Shillak, Per 10Kg vs Per 1 Qty, All vs Cash vs Khata).
+ */
+data class SegmentedOption<T>(
+    val value: T,
+    val label: String,
+    val activeContainerColor: Color = MandiColors.PrimarySoft,
+    val activeContentColor: Color = MandiColors.Primary
+)
+
+@Composable
+fun <T> MandiSegmentedToggle(
+    options: List<SegmentedOption<T>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 48.dp
+) {
+    val haptic = LocalHapticFeedback.current
+    SingleChoiceSegmentedButtonRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        options.forEachIndexed { index, opt ->
+            val selected = opt.value == selectedValue
+            SegmentedButton(
+                selected = selected,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(opt.value)
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                border = SegmentedButtonDefaults.borderStroke(
+                    color = if (selected) opt.activeContentColor.copy(alpha = 0.35f) else MandiColors.Border,
+                    width = 1.dp
+                ),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = opt.activeContainerColor,
+                    activeContentColor = opt.activeContentColor,
+                    inactiveContainerColor = Color.White,
+                    inactiveContentColor = MandiColors.TextSub
+                ),
+                icon = {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            ) {
+                Text(
+                    text = opt.label,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MandiSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    accentColor: Color = MandiColors.Primary,
+    accentSoftColor: Color = MandiColors.PrimarySoft,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (icon != null) {
+                Surface(
+                    color = accentSoftColor,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(17.dp))
+                    }
+                }
+            }
+            Text(
+                text = title,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.5.sp,
+                color = accentColor
+            )
+        }
+        if (trailing != null) {
+            trailing()
+        }
+    }
 }
 
 /**
@@ -98,7 +276,7 @@ fun MandiBrandLogo(
             .clip(RoundedCornerShape(size * 0.26f))
             .background(
                 Brush.linearGradient(
-                    listOf(MandiColors.Primary, MandiColors.PrimaryMid, Color(0xFF065F46))
+                    listOf(MandiColors.Primary, MandiColors.PrimaryMid, MandiColors.Emerald)
                 )
             ),
         contentAlignment = Alignment.Center
@@ -107,7 +285,6 @@ fun MandiBrandLogo(
             val w = this.size.width
             val h = this.size.height
 
-            // Receipt body with serrated bottom
             val receiptPath = Path().apply {
                 moveTo(w * 0.12f, h * 0.12f)
                 lineTo(w * 0.72f, h * 0.12f)
@@ -121,14 +298,12 @@ fun MandiBrandLogo(
             }
             drawPath(receiptPath, color = Color.White)
 
-            // Header bar inside receipt
             drawRoundRect(
                 color = MandiColors.Primary,
                 topLeft = Offset(w * 0.22f, h * 0.24f),
                 size = Size(w * 0.36f, h * 0.08f),
                 cornerRadius = CornerRadius(4f, 4f)
             )
-            // Lines
             drawRoundRect(
                 color = Color(0xFF94A3B8),
                 topLeft = Offset(w * 0.22f, h * 0.40f),
@@ -142,7 +317,6 @@ fun MandiBrandLogo(
                 cornerRadius = CornerRadius(3f, 3f)
             )
 
-            // Emerald check pill
             drawRoundRect(
                 color = MandiColors.EmeraldSoft,
                 topLeft = Offset(w * 0.20f, h * 0.64f),
@@ -160,11 +334,10 @@ fun MandiBrandLogo(
                 style = Stroke(width = w * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
 
-            // Fresh produce leaf at top-right
             val leafPath = Path().apply {
                 moveTo(w * 0.94f, h * 0.08f)
-                quadraticBezierTo(w * 0.68f, h * 0.08f, w * 0.64f, h * 0.34f)
-                quadraticBezierTo(w * 0.88f, h * 0.34f, w * 0.94f, h * 0.08f)
+                quadraticTo(w * 0.68f, h * 0.08f, w * 0.64f, h * 0.34f)
+                quadraticTo(w * 0.88f, h * 0.34f, w * 0.94f, h * 0.08f)
                 close()
             }
             drawPath(leafPath, color = MandiColors.EmeraldBright)
@@ -198,7 +371,8 @@ fun StatusBadge(
                 color = contentColor,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.2.sp
+                letterSpacing = 0.2.sp,
+                maxLines = 1
             )
         }
     }
@@ -222,7 +396,7 @@ fun EmptyStateCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -241,10 +415,11 @@ fun EmptyStateCard(
                 Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Emerald)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Emerald),
+                    modifier = Modifier.height(48.dp)
                 ) {
-                    Text(actionLabel, fontWeight = FontWeight.Bold)
+                    Text(actionLabel, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
@@ -256,37 +431,45 @@ fun MandiBottomNavBar(
     currentScreen: AppScreen,
     onNavigate: (AppScreen) -> Unit
 ) {
-    NavigationBar(
-        containerColor = Color.White,
-        tonalElevation = 0.dp
+    Surface(
+        color = Color.White,
+        shadowElevation = 6.dp
     ) {
-        val items = listOf(
-            Triple(AppScreen.DASHBOARD, "Home", Icons.Default.Home),
-            Triple(AppScreen.SAVED_BILLS, "Bills", Icons.AutoMirrored.Filled.ReceiptLong),
-            Triple(AppScreen.FARMER_REPORT, "Reports", Icons.Default.Assessment),
-            Triple(AppScreen.DATA_EXPORT, "Sync", Icons.Default.Sync)
-        )
-        items.forEach { (screen, label, icon) ->
-            val selected = currentScreen == screen
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onNavigate(screen) },
-                icon = { Icon(icon, contentDescription = label) },
-                label = {
-                    Text(
-                        label,
-                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        fontSize = 11.5.sp
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MandiColors.Primary,
-                    selectedTextColor = MandiColors.Primary,
-                    indicatorColor = MandiColors.PrimarySoft,
-                    unselectedIconColor = MandiColors.TextSub,
-                    unselectedTextColor = MandiColors.TextSub
+        Column {
+            HorizontalDivider(color = MandiColors.Divider, thickness = 1.dp)
+            NavigationBar(
+                containerColor = Color.White,
+                tonalElevation = 0.dp
+            ) {
+                val items = listOf(
+                    Triple(AppScreen.DASHBOARD, "Home", Icons.Default.Home),
+                    Triple(AppScreen.SAVED_BILLS, "Bills", Icons.AutoMirrored.Filled.ReceiptLong),
+                    Triple(AppScreen.FARMER_REPORT, "Reports", Icons.Default.Assessment),
+                    Triple(AppScreen.DATA_EXPORT, "Sync", Icons.Default.Sync)
                 )
-            )
+                items.forEach { (screen, label, icon) ->
+                    val selected = currentScreen == screen
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { onNavigate(screen) },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = {
+                            Text(
+                                label,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MandiColors.Primary,
+                            selectedTextColor = MandiColors.Primary,
+                            indicatorColor = MandiColors.PrimarySoft,
+                            unselectedIconColor = MandiColors.TextSub,
+                            unselectedTextColor = MandiColors.TextSub
+                        )
+                    )
+                }
+            }
         }
     }
 }
@@ -300,11 +483,14 @@ fun AutoSuggestTextField(
     placeholder: String = "",
     quickPicks: List<String> = emptyList(),
     modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    focusRequester: FocusRequester? = null,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
     onPick: ((String) -> Unit)? = null
 ) {
+    val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
     val filtered = remember(value, suggestions) {
@@ -324,16 +510,21 @@ fun AutoSuggestTextField(
                 onValueChange(it)
                 expanded = true
             },
-            label = { Text(label, fontWeight = FontWeight.SemiBold) },
-            placeholder = if (placeholder.isNotEmpty()) { { Text(placeholder, color = MandiColors.TextSub.copy(alpha = 0.65f)) } } else null,
-            textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MandiColors.Text),
+            label = { Text(label, fontWeight = FontWeight.Bold) },
+            placeholder = if (placeholder.isNotEmpty()) {
+                { Text(placeholder, color = MandiColors.TextSub.copy(alpha = 0.7f)) }
+            } else null,
+            leadingIcon = if (leadingIcon != null) {
+                { Icon(leadingIcon, contentDescription = null, tint = if (isFocused) MandiColors.Primary else MandiColors.TextSub, modifier = Modifier.size(20.dp)) }
+            } else null,
+            textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
             trailingIcon = {
                 if (value.isNotEmpty()) {
                     IconButton(onClick = {
                         onValueChange("")
                         expanded = true
                     }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MandiColors.TextSub, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MandiColors.TextSub, modifier = Modifier.size(20.dp))
                     }
                 }
             },
@@ -353,11 +544,14 @@ fun AutoSuggestTextField(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MandiColors.Primary,
                 unfocusedBorderColor = MandiColors.Border,
+                focusedLabelColor = MandiColors.Primary,
+                unfocusedLabelColor = MandiColors.TextSub,
                 focusedContainerColor = Color.White,
                 unfocusedContainerColor = Color.White
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onFocusChanged { state ->
                     isFocused = state.isFocused
                     if (state.isFocused) {
@@ -371,14 +565,15 @@ fun AutoSuggestTextField(
 
         if (quickPicks.isNotEmpty() && value.isBlank()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(quickPicks) { chip ->
+                items(quickPicks, key = { it }) { chip ->
                     SuggestionChip(
                         onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onValueChange(chip)
                             expanded = false
                             onPick?.invoke(chip)
                         },
-                        label = { Text(chip, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) },
+                        label = { Text(chip, fontSize = 12.5.sp, fontWeight = FontWeight.Bold) },
                         shape = RoundedCornerShape(8.dp),
                         colors = SuggestionChipDefaults.suggestionChipColors(
                             containerColor = MandiColors.CardMuted,
@@ -403,18 +598,20 @@ fun AutoSuggestTextField(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onValueChange(item)
                                     expanded = false
                                     onPick?.invoke(item)
                                 }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = item,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.5.sp,
                                 color = MandiColors.Text
                             )
                         }
@@ -425,16 +622,17 @@ fun AutoSuggestTextField(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { expanded = false }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = MandiColors.Emerald, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = MandiColors.Emerald, modifier = Modifier.size(18.dp))
                             Text(
                                 text = "Use new: \"${value.trim()}\"",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MandiColors.Emerald
                             )
                         }

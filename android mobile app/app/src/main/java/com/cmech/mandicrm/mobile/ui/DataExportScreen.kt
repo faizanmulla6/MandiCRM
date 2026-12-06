@@ -16,11 +16,13 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +45,7 @@ fun DataExportScreen(
     var settings by remember { mutableStateOf(db.getSettings()) }
     var lanUrl by remember { mutableStateOf(settings.lanServerUrl) }
     var lanPin by remember { mutableStateOf(settings.lanSyncPin) }
+    val bills = remember(exportDate) { db.listBills(dateFilter = exportDate) }
     val aawakEntries = remember(exportDate) { db.listAawakEntries(exportDate) }
     var isSyncing by remember { mutableStateOf(false) }
     var lanMessage by remember { mutableStateOf("") }
@@ -93,43 +96,60 @@ fun DataExportScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Direct Wi-Fi / LAN Sync Card
-            val bills = remember(exportDate) { db.listBills(dateFilter = exportDate) }
-
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
-                shape = RoundedCornerShape(14.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("SYNC OVER SAME WI-FI / LAN", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Primary)
+                    MandiSectionHeader(
+                        title = "SYNC OVER SAME WI-FI / LAN",
+                        icon = Icons.Default.Wifi
+                    )
                     Text(
                         "Send bills directly to Desktop MandiCRM when phone and PC are on the same Wi-Fi/LAN.",
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         color = MandiColors.TextSub
                     )
                     OutlinedTextField(
                         value = lanUrl,
                         onValueChange = { lanUrl = it },
-                        label = { Text("Desktop PC URL (from PC → Settings → Mobile Sync)") },
+                        label = { Text("Desktop PC URL (from PC → Settings → Mobile Sync)", fontWeight = FontWeight.SemiBold) },
+                        textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MandiColors.Primary,
+                            unfocusedBorderColor = MandiColors.Border
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = lanPin,
                             onValueChange = { lanPin = it },
-                            label = { Text("LAN Sync PIN") },
+                            label = { Text("LAN Sync PIN", fontWeight = FontWeight.SemiBold) },
+                            textStyle = tabularStyle(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text)),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MandiColors.Primary,
+                                unfocusedBorderColor = MandiColors.Border
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = exportDate,
                             onValueChange = { exportDate = it },
-                            label = { Text("Bill Date") },
+                            label = { Text("Bill Date", fontWeight = FontWeight.SemiBold) },
+                            textStyle = tabularStyle(TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text)),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MandiColors.Primary,
+                                unfocusedBorderColor = MandiColors.Border
+                            ),
                             modifier = Modifier.weight(1.2f)
                         )
                     }
@@ -172,11 +192,11 @@ fun DataExportScreen(
                         enabled = !isSyncing,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Emerald),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
                         Icon(Icons.Default.CloudUpload, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (isSyncing) "SYNCING..." else "PUSH BILLS TO PC (WI-FI LAN)", fontWeight = FontWeight.Bold)
+                        Text(if (isSyncing) "SYNCING..." else "PUSH BILLS TO PC (WI-FI LAN)", fontWeight = FontWeight.ExtraBold)
                     }
 
                     OutlinedButton(
@@ -204,11 +224,12 @@ fun DataExportScreen(
                         },
                         enabled = !isSyncing,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                        border = BorderStroke(1.dp, MandiColors.Border),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.Default.LocalShipping, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (isSyncing) "SYNCING..." else "PUSH AAWAK TO PC (WI-FI LAN)", fontWeight = FontWeight.Bold)
+                        Text(if (isSyncing) "SYNCING..." else "PUSH AAWAK TO PC (WI-FI LAN)", fontWeight = FontWeight.ExtraBold)
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,31 +254,41 @@ fun DataExportScreen(
                             },
                             enabled = !isSyncing,
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
+                            border = BorderStroke(1.dp, MandiColors.Border),
+                            modifier = Modifier.weight(1f).height(46.dp)
                         ) {
                             Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Pull Masters (LAN)", fontSize = 12.sp)
+                            Text("Pull Masters (LAN)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = { masterFilePicker.launch(arrayOf("application/json", "*/*")) },
                             enabled = !isSyncing,
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
+                            border = BorderStroke(1.dp, MandiColors.Border),
+                            modifier = Modifier.weight(1f).height(46.dp)
                         ) {
                             Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Load Setup File", fontSize = 12.sp)
+                            Text("Load Setup File", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     if (lanMessage.isNotEmpty()) {
-                        Text(
-                            lanMessage,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (lanMessage.contains("failed", ignoreCase = true) || lanMessage.contains("error", ignoreCase = true)) MandiColors.Danger else MandiColors.Emerald
-                        )
+                        val isError = lanMessage.contains("failed", ignoreCase = true) || lanMessage.contains("error", ignoreCase = true)
+                        Surface(
+                            color = if (isError) MandiColors.DangerSoft else MandiColors.EmeraldSoft,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                lanMessage,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isError) MandiColors.Danger else MandiColors.Emerald,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -266,13 +297,17 @@ fun DataExportScreen(
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
-                shape = RoundedCornerShape(14.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("OFFLINE FILE EXPORT (WHATSAPP / EMAIL)", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Primary)
+                    MandiSectionHeader(
+                        title = "OFFLINE FILE EXPORT (WHATSAPP / EMAIL)",
+                        icon = Icons.Default.Share
+                    )
                     Text(
                         "Export daily bills to import manually into Desktop MandiCRM → Transactions Entry → Import Staff Data.",
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         color = MandiColors.TextSub
                     )
 
@@ -286,13 +321,13 @@ fun DataExportScreen(
                                     SyncAndPdfExporter.shareFile(context, file, "application/json", "Share Desktop Sync JSON")
                                 }
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(50.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Primary)
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = null)
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("EXPORT JSON", fontWeight = FontWeight.Bold)
+                            Text("EXPORT JSON", fontWeight = FontWeight.ExtraBold)
                         }
                         OutlinedButton(
                             onClick = {
@@ -303,10 +338,11 @@ fun DataExportScreen(
                                     SyncAndPdfExporter.shareFile(context, file, "text/csv", "Share Desktop Sync CSV")
                                 }
                             },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MandiColors.Border),
+                            modifier = Modifier.weight(1f).height(50.dp)
                         ) {
-                            Text("EXPORT CSV", fontWeight = FontWeight.Bold)
+                            Text("EXPORT CSV", fontWeight = FontWeight.ExtraBold)
                         }
                     }
 
@@ -319,12 +355,13 @@ fun DataExportScreen(
                                 SyncAndPdfExporter.shareFile(context, file, "application/json", "Share Desktop Aawak JSON")
                             }
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MandiColors.Border),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.Default.LocalShipping, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("EXPORT AAWAK JSON", fontWeight = FontWeight.Bold)
+                        Text("EXPORT AAWAK JSON", fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }

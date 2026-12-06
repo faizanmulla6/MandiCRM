@@ -1,6 +1,6 @@
 import {
   api, fmtINR, fmtNum, fmtDate, round2, todayISO, esc, toast, showModal,
-  renderMandiBuyerReceiptHtml, printThermalReceipt, printModalReceipt, shareOnWhatsApp,
+  renderMandiBuyerReceiptHtml, renderMandiBrandHtml, printThermalReceipt, printModalReceipt, shareOnWhatsApp,
   buildBuyerWhatsAppText, renderThermalBuyerReceiptHtml, COMPANY_ATTRIBUTION
 } from '../api.js';
 
@@ -113,8 +113,8 @@ export async function renderTxnHistory(container, { firm, navigate }) {
           onMount: (close) => {
             document.getElementById('mClose').onclick = close;
             document.getElementById('mWaRec').onclick = () => shareOnWhatsApp(t.buyer_mobile, buildBuyerWhatsAppText(firm, t));
-            document.getElementById('mThRec').onclick = () => printThermalReceipt(renderThermalBuyerReceiptHtml(firm, t), firm);
-            document.getElementById('mPrintRec').onclick = () => printModalReceipt(firm);
+            document.getElementById('mThRec').onclick = () => printThermalReceipt(renderThermalBuyerReceiptHtml(firm, t), firm, 'buyer');
+            document.getElementById('mPrintRec').onclick = () => printModalReceipt(firm, 'buyer');
           },
         });
       };
@@ -155,14 +155,7 @@ export async function renderTxnHistory(container, { firm, navigate }) {
             <div class="mandi-bill">
               <div class="mandi-bill-top">
                 <div class="mandi-bill-logo-wrap"><img src="${firm?.logo_data || '/logo.svg'}" class="mandi-bill-logo" alt="Logo"></div>
-                <div class="mandi-bill-brand">
-                  <div>
-                    <h2>${esc(firm?.firm_name || 'WHOLESALE VEGETABLE MERCHANT')}</h2>
-                    ${firm?.address ? `<div class="sub">${esc(firm.address)}</div>` : ''}
-                    ${firm?.mobile_no ? `<div class="sub">Phone: ${esc(firm.mobile_no)}</div>` : ''}
-                    <div class="cat">TRANSACTION ENTRY REPORT</div>
-                  </div>
-                </div>
+                ${renderMandiBrandHtml(firm, 'TRANSACTION ENTRY REPORT')}
                 <div style="width:72px;text-align:right;font-size:11.5px;">${fmtDate(t.txn_date)}</div>
               </div>
               <div class="mandi-meta-row">
@@ -194,7 +187,7 @@ export async function renderTxnHistory(container, { firm, navigate }) {
           footerHtml: `<button class="btn btn-secondary" id="erClose">Close</button><button class="btn btn-primary" id="erPrint">🖨 Print</button>`,
           onMount: (close) => {
             document.getElementById('erClose').onclick = close;
-            document.getElementById('erPrint').onclick = () => printModalReceipt(firm);
+            document.getElementById('erPrint').onclick = () => printModalReceipt(firm, 'buyer');
           },
         });
       };

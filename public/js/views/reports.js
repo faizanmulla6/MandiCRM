@@ -1,14 +1,14 @@
 import {
   api, fmtINR, fmtDate, todayISO, esc, toast,
   renderMandiBuyerReceiptHtml, renderMandiFarmerReceiptHtml,
-  printThermalReceipt, shareOnWhatsApp, buildBuyerWhatsAppText, buildFarmerWhatsAppText,
+  printThermalReceipt, shareOnWhatsApp, sharePdfOnWhatsApp, buildBuyerWhatsAppText, buildFarmerWhatsAppText,
   renderThermalBuyerReceiptHtml, renderThermalFarmerReceiptHtml,
-  getFirmPrintConfig, applyGlobalPrintStyles, ensureLedgerSpacersForPrint,
+  getFirmPrintConfig, parsePrintProfiles, applyGlobalPrintStyles, ensureLedgerSpacersForPrint,
   COMPANY_ATTRIBUTION
 } from '../api.js';
 
-function getPrintSettings(firm) {
-  const base = getFirmPrintConfig(firm);
+function getPrintSettings(firm, docType = null) {
+  const base = getFirmPrintConfig(firm, docType);
   return {
     pageSize: base.pageSize,
     orientation: base.orientation,
@@ -17,6 +17,7 @@ function getPrintSettings(firm) {
     showLogo: base.showLogo,
     customWidthMm: base.customWidthMm,
     customHeightMm: base.customHeightMm,
+    adaptivePrint: Boolean(base.adaptivePrint),
   };
 }
 
@@ -33,8 +34,9 @@ function applyPrintSettingsAndPrint(cfg, wrapSelector = '.mandi-bill-wrap') {
     showLogo: cfg.showLogo,
     customWidthMm: cfg.customWidthMm,
     customHeightMm: cfg.customHeightMm,
+    adaptivePrint: Boolean(cfg.adaptivePrint),
   });
-  ensureLedgerSpacersForPrint();
+  ensureLedgerSpacersForPrint({ adaptivePrint: Boolean(cfg.adaptivePrint), pageSize: cfg.pageSize, orientation: cfg.orientation, customWidthMm: cfg.customWidthMm, customHeightMm: cfg.customHeightMm });
 
   // Ensure one bill per page for all selected bills except the last selected one
   const wraps = Array.from(document.querySelectorAll(wrapSelector));
@@ -98,22 +100,33 @@ function renderPrinterSettingsBar(cfg) {
             <input type="checkbox" id="psShowLogo" ${cfg.showLogo ? 'checked' : ''} style="width:auto;">
             Show Logo
           </label>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;cursor:pointer;" title="Auto-reduce text size & row height on 5x7, 4x6, A6, etc. to fit maximum entries on one page">
+            <input type="checkbox" id="psAdaptivePrint" ${cfg.adaptivePrint ? 'checked' : ''} style="width:auto;">
+            Adaptive Print
+          </label>
+          <button type="button" class="btn btn-secondary btn-xs" id="psSaveDocDefaultBtn" title="Save these print settings as default for this receipt type">💾 Save Default</button>
         </div>
       </div>
     </div>
   `;
 }
 
-function bindPrinterSettingsEvents(cfg) {
+function bindPrinterSettingsEvents(cfg, onPageSizeChange = null) {
   const upd = () => {
+    const prevSize = cfg.pageSize;
     cfg.pageSize = document.getElementById('psPageSize').value;
     cfg.orientation = document.getElementById('psOrientation').value;
     cfg.margin = document.getElementById('psMargin').value;
     cfg.fontScale = document.getElementById('psFontScale').value;
     cfg.showLogo = document.getElementById('psShowLogo').checked;
+    const adEl = document.getElementById('psAdaptivePrint');
+    if (adEl) cfg.adaptivePrint = adEl.checked;
     savePrintSettings(cfg);
+    if (onPageSizeChange && prevSize !== cfg.pageSize) {
+      onPageSizeChange(cfg.pageSize);
+    }
   };
-  ['psPageSize', 'psOrientation', 'psMargin', 'psFontScale', 'psShowLogo'].forEach(id => {
+  ['psPageSize', 'psOrientation', 'psMargin', 'psFontScale', 'psShowLogo', 'psAdaptivePrint'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', upd);
   });
@@ -121,7 +134,8 @@ function bindPrinterSettingsEvents(cfg) {
 
 export async function renderReports(container, { firm }) {
   let activeTab = 'farmer-day';
-  let selDate = todayISO();
+  let dayFromDate = todayISO();
+  let dayToDate = todayISO();
   let fromDate = todayISO().slice(0, 8) + '01';
   let toDate = todayISO();
   let selFarmerId = '';
@@ -158,14 +172,15 @@ export async function renderReports(container, { firm }) {
   }
 
   async function renderFarmerDay(body) {
-    const qs = new URLSearchParams({ date: selDate, farmerId: selFarmerId }).toString();
+    const qs = new URLSearchParams({ fromDate: dayFromDate, toDate: dayToDate, farmerId: selFarmerId }).toString();
     const { receipts } = await api.get(`/api/reports/farmer-day?${qs}`);
-    const cfg = getPrintSettings(firm);
+    const cfg = getPrintSettings(firm, 'farmer');
 
     body.innerHTML = `
       <div class="card no-print">
         <div class="form-grid">
-          <div class="form-group"><label>Date</label><input type="date" id="fdDate" value="${selDate}"></div>
+          <div class="form-group"><label>From Date</label><input type="date" id="fdFromDate" value="${dayFromDate}"></div>
+          <div class="form-group"><label>To Date</label><input type="date" id="fdToDate" value="${dayToDate}"></div>
           <div class="form-group"><label>Farmer (Optional)</label>
             <select id="fdFarmer">
               <option value="">All Farmers</option>
@@ -181,7 +196,7 @@ export async function renderReports(container, { firm }) {
 
       ${renderPrinterSettingsBar(cfg)}
 
-      ${receipts.length === 0 ? `<div class="card"><p style="color:#64748b;">No farmer sales found for ${fmtDate(selDate)}.</p></div>` : `
+      ${receipts.length === 0 ? `<div class="card"><p style="color:#64748b;">No farmer sales found for ${fmtDate(dayFromDate)}${dayFromDate !== dayToDate ? ' to ' + fmtDate(dayToDate) : ''}.</p></div>` : `
         <div class="card no-print" style="padding:12px 16px;margin-bottom:14px;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
             <strong style="font-size:13px;">Select Farmers to Print (<span id="fdSelCount">${receipts.length}</span> of ${receipts.length})</strong>
@@ -201,21 +216,55 @@ export async function renderReports(container, { firm }) {
         <div id="fdReceiptsList">
           ${receipts.map((r, idx) => `
             <div class="mandi-bill-wrap" data-idx="${idx}">
-              <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;">
+              <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
                 <button class="btn btn-success btn-xs fd-wa-btn" data-idx="${idx}">💬 WhatsApp Patti</button>
-                <button class="btn btn-secondary btn-xs fd-th-btn" data-idx="${idx}">🖨 Thermal (80mm)</button>
+                <button class="btn btn-primary btn-xs fd-wa-pdf-btn" data-idx="${idx}">📄 WhatsApp PDF</button>
+                <button class="btn btn-secondary btn-xs fd-th-btn" data-idx="${idx}">🖨 Thermal (${cfg.pageSize === '57mm' ? '57mm' : '80mm'})</button>
               </div>
-              ${renderMandiFarmerReceiptHtml(firm, r)}
+              ${renderMandiFarmerReceiptHtml({ ...firm, print_page_size: cfg.pageSize }, r)}
             </div>
           `).join('')}
         </div>
       `}
     `;
 
-    bindPrinterSettingsEvents(cfg);
+    bindPrinterSettingsEvents(cfg, () => {
+      const listEl = document.getElementById('fdReceiptsList');
+      if (!listEl) return;
+      listEl.innerHTML = receipts.map((r, idx) => `
+        <div class="mandi-bill-wrap" data-idx="${idx}">
+          <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+            <button class="btn btn-success btn-xs fd-wa-btn" data-idx="${idx}">💬 WhatsApp Patti</button>
+            <button class="btn btn-primary btn-xs fd-wa-pdf-btn" data-idx="${idx}">📄 WhatsApp PDF</button>
+            <button class="btn btn-secondary btn-xs fd-th-btn" data-idx="${idx}">🖨 Thermal (${cfg.pageSize === '57mm' ? '57mm' : '80mm'})</button>
+          </div>
+          ${renderMandiFarmerReceiptHtml({ ...firm, print_page_size: cfg.pageSize }, r)}
+        </div>
+      `).join('');
+      bindFarmerRowButtons();
+      syncFarmerSelection();
+    });
+
+    const saveFdDefBtn = document.getElementById('psSaveDocDefaultBtn');
+    if (saveFdDefBtn) {
+      saveFdDefBtn.onclick = async () => {
+        try {
+          const profiles = parsePrintProfiles(firm);
+          profiles.farmer = { ...cfg, fontScale: Number(cfg.fontScale || 100) };
+          const res = await api.put('/api/settings/firm', {
+            firm_name: firm.firm_name, proprietor_name: firm.proprietor_name, mobile_no: firm.mobile_no,
+            address: firm.address, gst_or_license_no: firm.gst_or_license_no, default_commission_pct: firm.default_commission_pct,
+            print_profiles_json: profiles,
+          });
+          Object.assign(firm, res.firm);
+          toast(`Saved Farmer Patti default: ${cfg.pageSize} (${cfg.orientation})`, 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      };
+    }
 
     document.getElementById('fdLoad').onclick = () => {
-      selDate = document.getElementById('fdDate').value;
+      dayFromDate = document.getElementById('fdFromDate').value || todayISO();
+      dayToDate = document.getElementById('fdToDate').value || dayFromDate;
       selFarmerId = document.getElementById('fdFarmer').value;
       renderFarmerDay(body);
     };
@@ -251,29 +300,46 @@ export async function renderReports(container, { firm }) {
       applyPrintSettingsAndPrint(cfg, '#fdReceiptsList .mandi-bill-wrap');
     };
 
-    body.querySelectorAll('.fd-wa-btn').forEach(btn => {
-      btn.onclick = () => {
-        const r = receipts[Number(btn.dataset.idx)];
-        if (r) shareOnWhatsApp(r.farmer_mobile, buildFarmerWhatsAppText(firm, r));
-      };
-    });
-    body.querySelectorAll('.fd-th-btn').forEach(btn => {
-      btn.onclick = () => {
-        const r = receipts[Number(btn.dataset.idx)];
-        if (r) printThermalReceipt(renderThermalFarmerReceiptHtml(firm, r));
-      };
-    });
+    function bindFarmerRowButtons() {
+      body.querySelectorAll('.fd-wa-btn').forEach(btn => {
+        btn.onclick = () => {
+          const r = receipts[Number(btn.dataset.idx)];
+          if (r) shareOnWhatsApp(r.farmer_mobile, buildFarmerWhatsAppText(firm, r));
+        };
+      });
+      body.querySelectorAll('.fd-wa-pdf-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const r = receipts[Number(btn.dataset.idx)];
+          if (!r) return;
+          try {
+            const effFirm = { ...firm, print_page_size: cfg.pageSize };
+            applyGlobalPrintStyles(effFirm, cfg);
+            const html = renderMandiFarmerReceiptHtml(effFirm, r);
+            await sharePdfOnWhatsApp(r.farmer_mobile, `${r.farmer_name}_Patti_${r.date}.pdf`, html, effFirm, buildFarmerWhatsAppText(firm, r));
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      });
+      body.querySelectorAll('.fd-th-btn').forEach(btn => {
+        btn.onclick = () => {
+          const r = receipts[Number(btn.dataset.idx)];
+          const effFirm = { ...firm, print_page_size: cfg.pageSize === '57mm' ? '57mm' : '80mm' };
+          if (r) printThermalReceipt(renderThermalFarmerReceiptHtml(effFirm, r), effFirm);
+        };
+      });
+    }
+    bindFarmerRowButtons();
   }
 
   async function renderBuyerDay(body) {
-    const qs = new URLSearchParams({ date: selDate, buyerId: selBuyerId }).toString();
+    const qs = new URLSearchParams({ fromDate: dayFromDate, toDate: dayToDate, buyerId: selBuyerId }).toString();
     const { receipts } = await api.get(`/api/reports/buyer-day?${qs}`);
-    const cfg = getPrintSettings(firm);
+    const cfg = getPrintSettings(firm, 'buyer');
 
     body.innerHTML = `
       <div class="card no-print">
         <div class="form-grid">
-          <div class="form-group"><label>Date</label><input type="date" id="bdDate" value="${selDate}"></div>
+          <div class="form-group"><label>From Date</label><input type="date" id="bdFromDate" value="${dayFromDate}"></div>
+          <div class="form-group"><label>To Date</label><input type="date" id="bdToDate" value="${dayToDate}"></div>
           <div class="form-group"><label>Buyer (Optional)</label>
             <select id="bdBuyer">
               <option value="">All Buyers</option>
@@ -289,7 +355,7 @@ export async function renderReports(container, { firm }) {
 
       ${renderPrinterSettingsBar(cfg)}
 
-      ${receipts.length === 0 ? `<div class="card"><p style="color:#64748b;">No buyer bills found for ${fmtDate(selDate)}.</p></div>` : `
+      ${receipts.length === 0 ? `<div class="card"><p style="color:#64748b;">No buyer bills found for ${fmtDate(dayFromDate)}${dayFromDate !== dayToDate ? ' to ' + fmtDate(dayToDate) : ''}.</p></div>` : `
         <div class="card no-print" style="padding:12px 16px;margin-bottom:14px;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
             <strong style="font-size:13px;">Select Buyers to Print (<span id="bdSelCount">${receipts.length}</span> of ${receipts.length})</strong>
@@ -309,21 +375,55 @@ export async function renderReports(container, { firm }) {
         <div id="bdReceiptsList">
           ${receipts.map((r, idx) => `
             <div class="mandi-bill-wrap" data-idx="${idx}">
-              <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;">
+              <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
                 <button class="btn btn-success btn-xs bd-wa-btn" data-idx="${idx}">💬 WhatsApp Bill</button>
-                <button class="btn btn-secondary btn-xs bd-th-btn" data-idx="${idx}">🖨 Thermal (80mm)</button>
+                <button class="btn btn-primary btn-xs bd-wa-pdf-btn" data-idx="${idx}">📄 WhatsApp PDF</button>
+                <button class="btn btn-secondary btn-xs bd-th-btn" data-idx="${idx}">🖨 Thermal (${cfg.pageSize === '57mm' ? '57mm' : '80mm'})</button>
               </div>
-              ${renderMandiBuyerReceiptHtml(firm, r)}
+              ${renderMandiBuyerReceiptHtml({ ...firm, print_page_size: cfg.pageSize }, r)}
             </div>
           `).join('')}
         </div>
       `}
     `;
 
-    bindPrinterSettingsEvents(cfg);
+    bindPrinterSettingsEvents(cfg, () => {
+      const listEl = document.getElementById('bdReceiptsList');
+      if (!listEl) return;
+      listEl.innerHTML = receipts.map((r, idx) => `
+        <div class="mandi-bill-wrap" data-idx="${idx}">
+          <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+            <button class="btn btn-success btn-xs bd-wa-btn" data-idx="${idx}">💬 WhatsApp Bill</button>
+            <button class="btn btn-primary btn-xs bd-wa-pdf-btn" data-idx="${idx}">📄 WhatsApp PDF</button>
+            <button class="btn btn-secondary btn-xs bd-th-btn" data-idx="${idx}">🖨 Thermal (${cfg.pageSize === '57mm' ? '57mm' : '80mm'})</button>
+          </div>
+          ${renderMandiBuyerReceiptHtml({ ...firm, print_page_size: cfg.pageSize }, r)}
+        </div>
+      `).join('');
+      bindBuyerRowButtons();
+      syncBuyerSelection();
+    });
+
+    const saveBdDefBtn = document.getElementById('psSaveDocDefaultBtn');
+    if (saveBdDefBtn) {
+      saveBdDefBtn.onclick = async () => {
+        try {
+          const profiles = parsePrintProfiles(firm);
+          profiles.buyer = { ...cfg, fontScale: Number(cfg.fontScale || 100) };
+          const res = await api.put('/api/settings/firm', {
+            firm_name: firm.firm_name, proprietor_name: firm.proprietor_name, mobile_no: firm.mobile_no,
+            address: firm.address, gst_or_license_no: firm.gst_or_license_no, default_commission_pct: firm.default_commission_pct,
+            print_profiles_json: profiles,
+          });
+          Object.assign(firm, res.firm);
+          toast(`Saved Buyer Bill default: ${cfg.pageSize} (${cfg.orientation})`, 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      };
+    }
 
     document.getElementById('bdLoad').onclick = () => {
-      selDate = document.getElementById('bdDate').value;
+      dayFromDate = document.getElementById('bdFromDate').value || todayISO();
+      dayToDate = document.getElementById('bdToDate').value || dayFromDate;
       selBuyerId = document.getElementById('bdBuyer').value;
       renderBuyerDay(body);
     };
@@ -359,18 +459,34 @@ export async function renderReports(container, { firm }) {
       applyPrintSettingsAndPrint(cfg, '#bdReceiptsList .mandi-bill-wrap');
     };
 
-    body.querySelectorAll('.bd-wa-btn').forEach(btn => {
-      btn.onclick = () => {
-        const r = receipts[Number(btn.dataset.idx)];
-        if (r) shareOnWhatsApp(r.buyer_mobile, buildBuyerWhatsAppText(firm, r));
-      };
-    });
-    body.querySelectorAll('.bd-th-btn').forEach(btn => {
-      btn.onclick = () => {
-        const r = receipts[Number(btn.dataset.idx)];
-        if (r) printThermalReceipt(renderThermalBuyerReceiptHtml(firm, r));
-      };
-    });
+    function bindBuyerRowButtons() {
+      body.querySelectorAll('.bd-wa-btn').forEach(btn => {
+        btn.onclick = () => {
+          const r = receipts[Number(btn.dataset.idx)];
+          if (r) shareOnWhatsApp(r.buyer_mobile, buildBuyerWhatsAppText(firm, r));
+        };
+      });
+      body.querySelectorAll('.bd-wa-pdf-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const r = receipts[Number(btn.dataset.idx)];
+          if (!r) return;
+          try {
+            const effFirm = { ...firm, print_page_size: cfg.pageSize };
+            applyGlobalPrintStyles(effFirm, cfg);
+            const html = renderMandiBuyerReceiptHtml(effFirm, r);
+            await sharePdfOnWhatsApp(r.buyer_mobile, `${r.buyer_name}_Bill_${r.date || r.txn_date}.pdf`, html, effFirm, buildBuyerWhatsAppText(firm, r));
+          } catch (err) { toast(err.message, 'error'); }
+        };
+      });
+      body.querySelectorAll('.bd-th-btn').forEach(btn => {
+        btn.onclick = () => {
+          const r = receipts[Number(btn.dataset.idx)];
+          const effFirm = { ...firm, print_page_size: cfg.pageSize === '57mm' ? '57mm' : '80mm' };
+          if (r) printThermalReceipt(renderThermalBuyerReceiptHtml(effFirm, r), effFirm);
+        };
+      });
+    }
+    bindBuyerRowButtons();
   }
 
   async function renderTxnReceipts(body) {

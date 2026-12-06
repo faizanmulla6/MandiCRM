@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,7 +116,7 @@ fun FarmerReportScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Search Farmer, Vegetable, or Buyer") },
+                label = { Text("Search Farmer, Vegetable, or Buyer", fontWeight = FontWeight.SemiBold) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MandiColors.TextSub) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -125,6 +125,7 @@ fun FarmerReportScreen(
                         }
                     }
                 },
+                textStyle = TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = MandiColors.Text),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -136,7 +137,7 @@ fun FarmerReportScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Interactive Date Bar (Prev / Calendar Picker / Next)
+            // Interactive Date Stepper + Calendar Picker Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
@@ -145,7 +146,7 @@ fun FarmerReportScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -161,17 +162,15 @@ fun FarmerReportScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { showDatePicker = true }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = "Select Date", tint = MandiColors.Primary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.CalendarMonth, contentDescription = "Select Date", tint = MandiColors.Primary, modifier = Modifier.size(19.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = if (showAllDates) "All Dates (Tap to pick date)" else dateFilter,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp,
-                            color = MandiColors.Primary
+                            style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, color = MandiColors.Primary))
                         )
                     }
 
@@ -184,33 +183,34 @@ fun FarmerReportScreen(
                 }
             }
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = !showAllDates && dateFilter == today,
-                        onClick = {
-                            dateFilter = today
-                            showAllDates = false
-                        },
-                        label = { Text("Today ($today)", fontWeight = FontWeight.Bold) }
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = showAllDates,
-                        onClick = { showAllDates = !showAllDates },
-                        label = { Text("All Dates", fontWeight = FontWeight.Bold) }
-                    )
-                }
-                item {
-                    AssistChip(
-                        onClick = { showDatePicker = true },
-                        leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Pick Date", fontWeight = FontWeight.Bold) }
-                    )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                MandiSegmentedToggle(
+                    options = listOf(
+                        SegmentedOption(false, "Today ($today)"),
+                        SegmentedOption(true, "All Dates")
+                    ),
+                    selectedValue = showAllDates,
+                    onSelect = { all ->
+                        showAllDates = all
+                        if (!all && dateFilter.isBlank()) dateFilter = today
+                    },
+                    height = 42.dp,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MandiColors.Border),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
+                    modifier = Modifier.height(42.dp)
+                ) {
+                    Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Pick", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                 }
             }
 
+            // Summary KPI Bar
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
@@ -223,15 +223,11 @@ fun FarmerReportScreen(
                 ) {
                     Text(
                         "Farmers: ${rows.size} • Bills: $totalBills • Bags: $totalBags",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
-                        color = MandiColors.Text
+                        style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = MandiColors.Text))
                     )
                     Text(
                         "₹ ${String.format(Locale.US, "%.2f", totalRev)}",
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MandiColors.Emerald,
-                        fontSize = 18.sp
+                        style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, color = MandiColors.Emerald, fontSize = 19.sp))
                     )
                 }
             }
@@ -247,12 +243,20 @@ fun FarmerReportScreen(
                     }
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(rows, key = { it.farmerName.lowercase(Locale.US) }) { r ->
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(
+                        items = rows,
+                        key = { it.farmerName.lowercase(Locale.US) },
+                        contentType = { "farmer_report_card" }
+                    ) { r ->
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                             border = BorderStroke(1.dp, MandiColors.Divider),
-                            shape = RoundedCornerShape(14.dp)
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
@@ -268,7 +272,7 @@ fun FarmerReportScreen(
                                             Text(
                                                 r.farmerName,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 16.sp,
+                                                fontSize = 16.5.sp,
                                                 color = MandiColors.Text,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -282,16 +286,13 @@ fun FarmerReportScreen(
                                         }
                                         Text(
                                             "${r.items.size} item(s) • ${r.totalBags} bags • ${String.format(Locale.US, "%.2f", r.totalQty)} qty/kg",
-                                            fontSize = 12.sp,
-                                            color = MandiColors.TextSub
+                                            style = tabularStyle(TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MandiColors.TextSub))
                                         )
                                     }
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         "₹${String.format(Locale.US, "%.2f", r.totalRevenue)}",
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 17.sp,
-                                        color = MandiColors.Primary
+                                        style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = MandiColors.Primary))
                                     )
                                 }
 
@@ -313,6 +314,7 @@ fun FarmerReportScreen(
                                             Text(
                                                 "• ${item.vegetableName}$tag (${item.buyerName}$datePart • ${item.paymentMode}): ${item.bags}bg$qtyPart @ ₹${item.rate} = ₹${String.format(Locale.US, "%.2f", item.amount)}",
                                                 fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Medium,
                                                 color = MandiColors.Text
                                             )
                                         }

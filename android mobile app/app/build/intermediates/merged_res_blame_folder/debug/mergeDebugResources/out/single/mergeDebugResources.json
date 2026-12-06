@@ -1,38 +1,30 @@
 [
     {
-        "merged": "com.cmech.mandicrm.mobile.app-debug-41:/drawable_ic_launcher.xml.flat",
-        "source": "com.cmech.mandicrm.mobile.app-main-43:/drawable/ic_launcher.xml"
+        "merged": "com.cmech.mandicrm.mobile.app-debug-33:/drawable_ic_launcher_background.xml.flat",
+        "source": "com.cmech.mandicrm.mobile.app-main-35:/drawable/ic_launcher_background.xml"
     },
     {
-        "merged": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-debug-41:\\xml_file_paths.xml.flat",
-        "source": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-main-43:\\xml\\file_paths.xml"
+        "merged": "com.cmech.mandicrm.mobile.app-debug-33:/drawable-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.cmech.mandicrm.mobile.app-main-35:/drawable-anydpi-v26/ic_launcher.xml"
     },
     {
-        "merged": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-debug-41:\\mipmap-anydpi-v26_ic_launcher.xml.flat",
-        "source": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-main-43:\\mipmap-anydpi-v26\\ic_launcher.xml"
+        "merged": "com.cmech.mandicrm.mobile.app-debug-33:/drawable-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "com.cmech.mandicrm.mobile.app-main-35:/drawable-anydpi-v26/ic_launcher_round.xml"
     },
     {
-        "merged": "com.cmech.mandicrm.mobile.app-debug-41:/drawable-anydpi-v26_ic_launcher_round.xml.flat",
-        "source": "com.cmech.mandicrm.mobile.app-main-43:/drawable-anydpi-v26/ic_launcher_round.xml"
+        "merged": "com.cmech.mandicrm.mobile.app-debug-33:/xml_file_paths.xml.flat",
+        "source": "com.cmech.mandicrm.mobile.app-main-35:/xml/file_paths.xml"
     },
     {
-        "merged": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-debug-41:\\mipmap-anydpi-v26_ic_launcher_round.xml.flat",
-        "source": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-main-43:\\mipmap-anydpi-v26\\ic_launcher_round.xml"
+        "merged": "com.cmech.mandicrm.mobile.app-debug-33:/drawable_ic_launcher_round.xml.flat",
+        "source": "com.cmech.mandicrm.mobile.app-main-35:/drawable/ic_launcher_round.xml"
     },
     {
-        "merged": "com.cmech.mandicrm.mobile.app-debug-41:/drawable_ic_launcher_round.xml.flat",
-        "source": "com.cmech.mandicrm.mobile.app-main-43:/drawable/ic_launcher_round.xml"
+        "merged": "com.cmech.mandicrm.mobile.app-debug-33:/drawable_ic_launcher.xml.flat",
+        "source": "com.cmech.mandicrm.mobile.app-main-35:/drawable/ic_launcher.xml"
     },
     {
-        "merged": "com.cmech.mandicrm.mobile.app-debug-41:/drawable-anydpi-v26_ic_launcher.xml.flat",
-        "source": "com.cmech.mandicrm.mobile.app-main-43:/drawable-anydpi-v26/ic_launcher.xml"
-    },
-    {
-        "merged": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-debug-41:\\drawable_ic_launcher_foreground.xml.flat",
-        "source": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-main-43:\\drawable\\ic_launcher_foreground.xml"
-    },
-    {
-        "merged": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-debug-41:\\drawable_ic_launcher_background.xml.flat",
-        "source": "C:\\Users\\faiza\\.gradle\\daemon\\8.7\\com.cmech.mandicrm.mobile.app-main-43:\\drawable\\ic_launcher_background.xml"
+        "merged": "com.cmech.mandicrm.mobile.app-debug-33:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "com.cmech.mandicrm.mobile.app-main-35:/drawable/ic_launcher_foreground.xml"
     }
 ]

@@ -1,24 +1,33 @@
 package com.cmech.mandicrm.mobile.ui
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,24 +45,40 @@ fun AawakEntryScreen(
     onNavigateToExport: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
+
     val transporters = remember { db.getTransporters() }
     val driverNames = remember(transporters) { transporters.map { it.first } }
     val farmersList = remember { db.getFarmers() }
     val vegList = remember { db.getVegetables().map { it.name } }
+    val staffOptions = remember(activeStaff) {
+        val fromUsers = db.getStaffUsers().map { it.fullName.ifBlank { it.username } }
+        (listOf(activeStaff) + fromUsers)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals("cmech", ignoreCase = true) && !it.equals("cmech superadmin", ignoreCase = true) }
+            .distinctBy { it.lowercase(Locale.US) }
+    }
 
     var driverName by remember { mutableStateOf("") }
     var vehicleNo by remember { mutableStateOf("") }
-    var rentPaidBy by remember { mutableStateOf("Farmer") }
+    var rentPaidBy by remember { mutableStateOf(activeStaff.trim().ifBlank { staffOptions.firstOrNull() ?: "Staff" }) }
+    var staffDropdownExpanded by remember { mutableStateOf(false) }
 
     var farmerName by remember { mutableStateOf("") }
     var vegName by remember { mutableStateOf("") }
     var bagsText by remember { mutableStateOf("") }
     var rentPerBagText by remember { mutableStateOf("") }
 
+    val vegFocusRequester = remember { FocusRequester() }
+    val bagsFocusRequester = remember { FocusRequester() }
+    val rentFocusRequester = remember { FocusRequester() }
+
     var draftItems by remember { mutableStateOf<List<AawakItemEntry>>(emptyList()) }
     var savedEntries by remember { mutableStateOf(db.listAawakEntries(db.todayISO())) }
-    var statusMsg by remember { mutableStateOf<String?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
     val parsedBags = bagsText.trim().toIntOrNull() ?: 0
     val parsedRentPerBag = rentPerBagText.trim().toDoubleOrNull() ?: 0.0
@@ -61,6 +86,34 @@ fun AawakEntryScreen(
 
     val totalDraftBags = draftItems.sumOf { it.bags }
     val totalDraftRent = QtyExprEvaluator.round2(draftItems.sumOf { it.totalAmount })
+    val hasUnsaved = driverName.isNotBlank() || draftItems.isNotEmpty() || farmerName.isNotBlank() || bagsText.isNotBlank()
+
+    fun addLot() {
+        val cleanFarmer = farmerName.trim()
+        val cleanVeg = vegName.trim()
+        if (cleanFarmer.isEmpty() || cleanVeg.isEmpty() || parsedBags <= 0) {
+            Toast.makeText(context, "Enter Farmer, Vegetable, and Bags (> 0)", Toast.LENGTH_SHORT).show()
+            return
+        }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        draftItems = draftItems + AawakItemEntry(
+            farmerName = cleanFarmer,
+            vegetableName = cleanVeg,
+            bags = parsedBags,
+            rentPerBag = QtyExprEvaluator.round2(parsedRentPerBag),
+            totalAmount = liveLotTotal
+        )
+        farmerName = ""
+        vegName = ""
+        bagsText = ""
+        rentPerBagText = ""
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
+
+    BackHandler {
+        if (hasUnsaved) showDiscardDialog = true else onBack()
+    }
 
     Scaffold(
         topBar = {
@@ -68,281 +121,65 @@ fun AawakEntryScreen(
                 title = {
                     Column {
                         Text("Aawak Entry (Arrival)", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        Text("Staff: $activeStaff • ${db.todayISO()}", fontSize = 12.sp, color = MandiColors.TextSub)
+                        Text("Staff: $activeStaff • ${db.todayISO()}", fontSize = 12.sp, color = Color(0xFFDBEAFE))
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    IconButton(onClick = { if (hasUnsaved) showDiscardDialog = true else onBack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
                 },
                 actions = {
                     TextButton(onClick = onNavigateToExport) {
-                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Sync, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Sync", fontWeight = FontWeight.Bold)
+                        Text("Sync", color = Color.White, fontWeight = FontWeight.ExtraBold)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MandiColors.Primary,
+                    titleContentColor = Color.White
+                )
             )
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MandiColors.Bg)
-                .padding(padding)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (!errorMsg.isNullOrBlank()) {
-                item {
-                    Surface(
-                        color = MandiColors.DangerSoft,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MandiColors.Danger.copy(alpha = 0.3f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = errorMsg!!,
-                            color = MandiColors.Danger,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-            }
-
-            if (!statusMsg.isNullOrBlank()) {
-                item {
-                    Surface(
-                        color = MandiColors.EmeraldSoft,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, MandiColors.Emerald.copy(alpha = 0.3f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MandiColors.Emerald, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = statusMsg!!,
-                                color = MandiColors.Emerald,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 1. Transport & Rent Details
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MandiColors.Divider),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.LocalShipping, contentDescription = null, tint = MandiColors.Primary, modifier = Modifier.size(20.dp))
-                            Text("1. Transport & Vehicle Details", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MandiColors.Text)
-                        }
-
-                        AutoSuggestTextField(
-                            value = driverName,
-                            onValueChange = { typed ->
-                                driverName = typed
-                                val match = transporters.firstOrNull { it.first.equals(typed.trim(), ignoreCase = true) }
-                                if (match != null && match.second.isNotBlank()) {
-                                    vehicleNo = match.second
-                                }
-                            },
-                            label = "Driver / Transporter Name",
-                            suggestions = driverNames
-                        )
-
-                        OutlinedTextField(
-                            value = vehicleNo,
-                            onValueChange = { vehicleNo = it },
-                            label = { Text("Vehicle No. (Optional)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Rent Paid By", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MandiColors.TextSub)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                listOf("Farmer", "Merchant").forEach { option ->
-                                    val selected = rentPaidBy == option
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { rentPaidBy = option },
-                                        label = {
-                                            Text(
-                                                option,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp
-                                            )
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. Add Farmer Lot
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MandiColors.Divider),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("2. Add Farmer Stock Lot", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MandiColors.Text)
-
-                        AutoSuggestTextField(
-                            value = farmerName,
-                            onValueChange = { farmerName = it },
-                            label = "Farmer Name *",
-                            suggestions = farmersList
-                        )
-
-                        AutoSuggestTextField(
-                            value = vegName,
-                            onValueChange = { vegName = it },
-                            label = "Vegetable Name *",
-                            suggestions = vegList
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
-                                value = bagsText,
-                                onValueChange = { v -> bagsText = v.filter { it.isDigit() } },
-                                label = { Text("Bags *") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = rentPerBagText,
-                                onValueChange = { v ->
-                                    if (v.all { it.isDigit() || it == '.' }) rentPerBagText = v
-                                },
-                                label = { Text("Rent / Bag (₹)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Lot Rent: ₹ ${String.format(Locale.US, "%.2f", liveLotTotal)}",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.sp,
-                                color = MandiColors.Primary
-                            )
-                            Button(
-                                onClick = {
-                                    errorMsg = null
-                                    statusMsg = null
-                                    val cleanFarmer = farmerName.trim()
-                                    val cleanVeg = vegName.trim()
-                                    if (cleanFarmer.isEmpty() || cleanVeg.isEmpty() || parsedBags <= 0) {
-                                        errorMsg = "Enter Farmer, Vegetable, and Bags (> 0)."
-                                        return@Button
-                                    }
-                                    draftItems = draftItems + AawakItemEntry(
-                                        farmerName = cleanFarmer,
-                                        vegetableName = cleanVeg,
-                                        bags = parsedBags,
-                                        rentPerBag = QtyExprEvaluator.round2(parsedRentPerBag),
-                                        totalAmount = liveLotTotal
-                                    )
-                                    farmerName = ""
-                                    vegName = ""
-                                    bagsText = ""
-                                    rentPerBagText = ""
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Primary)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Add Lot", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Draft Lots & Save
+        },
+        bottomBar = {
             if (draftItems.isNotEmpty()) {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.5.dp, MandiColors.Emerald),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    color = Color.White,
+                    shadowElevation = 12.dp
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+                        HorizontalDivider(color = MandiColors.Divider, thickness = 1.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("3. Lots in Current Aawak (${draftItems.size})", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MandiColors.Text)
-                                StatusBadge(
-                                    text = "$totalDraftBags Bags • ₹${String.format(Locale.US, "%.0f", totalDraftRent)}",
-                                    containerColor = MandiColors.EmeraldSoft,
-                                    contentColor = MandiColors.Emerald
+                                Text(
+                                    "${draftItems.size} Lot(s) • $totalDraftBags Bags",
+                                    style = tabularStyle(TextStyle(fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = MandiColors.TextSub))
+                                )
+                                Text(
+                                    "Total Rent: ₹${String.format(Locale.US, "%.2f", totalDraftRent)}",
+                                    style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = MandiColors.Primary))
                                 )
                             }
-
-                            draftItems.forEachIndexed { idx, item ->
-                                HorizontalDivider(color = MandiColors.Divider)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("${idx + 1}. ${item.farmerName} • ${item.vegetableName}", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                                        Text(
-                                            "${item.bags} Bags × ₹${String.format(Locale.US, "%.2f", item.rentPerBag)} = ₹${String.format(Locale.US, "%.2f", item.totalAmount)}",
-                                            fontSize = 12.sp,
-                                            color = MandiColors.TextSub
-                                        )
-                                    }
-                                    IconButton(onClick = {
-                                        draftItems = draftItems.toMutableList().also { it.removeAt(idx) }
-                                    }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Remove", tint = MandiColors.Danger)
-                                    }
-                                }
-                            }
-
                             Button(
                                 onClick = {
-                                    errorMsg = null
-                                    statusMsg = null
                                     val cleanDriver = driverName.trim()
                                     if (cleanDriver.isEmpty()) {
-                                        errorMsg = "Enter Driver / Transporter Name before saving."
+                                        Toast.makeText(context, "Enter Driver / Transporter Name first", Toast.LENGTH_SHORT).show()
                                         return@Button
                                     }
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
                                     val saved = db.saveAawakEntry(
                                         driverName = cleanDriver,
                                         vehicleNo = vehicleNo.trim(),
@@ -354,24 +191,139 @@ fun AawakEntryScreen(
                                     driverName = ""
                                     vehicleNo = ""
                                     savedEntries = db.listAawakEntries(db.todayISO())
-                                    statusMsg = "Saved ${saved.aawakNo} (${saved.totalBags} Bags)! Go to LAN Sync & Export to send to PC."
+                                    Toast.makeText(context, "Saved ${saved.aawakNo} (${saved.totalBags} Bags)", Toast.LENGTH_LONG).show()
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Emerald),
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().height(54.dp)
                             ) {
-                                Text("SAVE AAWAK ENTRY", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                Icon(Icons.Default.CheckCircle, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("SAVE AAWAK ENTRY", fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MandiColors.Bg)
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Transport & Rent Paid By Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MandiColors.Divider),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MandiSectionHeader(
+                        title = "1. TRANSPORT & STAFF PAYMENT",
+                        icon = Icons.Default.LocalShipping
+                    )
+
+                    AutoSuggestTextField(
+                        value = driverName,
+                        onValueChange = { typed ->
+                            driverName = typed
+                            val match = transporters.firstOrNull { it.first.equals(typed.trim(), ignoreCase = true) }
+                            if (match != null && match.second.isNotBlank()) {
+                                vehicleNo = match.second
+                            }
+                        },
+                        label = "Driver / Transporter Name *",
+                        leadingIcon = Icons.Default.Person,
+                        suggestions = driverNames
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = vehicleNo,
+                            onValueChange = { vehicleNo = it },
+                            label = { Text("Vehicle No.", fontWeight = FontWeight.SemiBold) },
+                            textStyle = TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MandiColors.Primary,
+                                unfocusedBorderColor = MandiColors.Border,
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        ExposedDropdownMenuBox(
+                            expanded = staffDropdownExpanded,
+                            onExpandedChange = { staffDropdownExpanded = !staffDropdownExpanded },
+                            modifier = Modifier.weight(1.15f)
+                        ) {
+                            OutlinedTextField(
+                                value = rentPaidBy,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Rent Paid By (Staff)", fontWeight = FontWeight.SemiBold) },
+                                textStyle = TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = staffDropdownExpanded) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MandiColors.Primary,
+                                    unfocusedBorderColor = MandiColors.Border,
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                ),
+                                modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = staffDropdownExpanded,
+                                onDismissRequest = { staffDropdownExpanded = false }
+                            ) {
+                                staffOptions.forEach { staffOpt ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    staffOpt,
+                                                    fontWeight = if (staffOpt.equals(rentPaidBy, ignoreCase = true)) FontWeight.ExtraBold else FontWeight.Medium
+                                                )
+                                                if (staffOpt.equals(activeStaff, ignoreCase = true)) {
+                                                    StatusBadge("You", MandiColors.EmeraldSoft, MandiColors.Emerald)
+                                                }
+                                            }
+                                        },
+                                        onClick = {
+                                            rentPaidBy = staffOpt
+                                            staffDropdownExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 4. Today's Saved Aawak Entries
-            item {
+            // 2. Added Lots Card
+            if (draftItems.isNotEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MandiColors.Divider),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.5.dp, MandiColors.Emerald.copy(alpha = 0.6f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -380,34 +332,194 @@ fun AawakEntryScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("TODAY'S SAVED AAWAK (${savedEntries.size})", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = MandiColors.TextSub)
-                            Text(
-                                "${savedEntries.sumOf { it.totalBags }} Bags",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
-                                color = MandiColors.Primary
+                            Text("ADDED LOTS (${draftItems.size})", fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = MandiColors.Emerald)
+                            StatusBadge(
+                                text = "$totalDraftBags Bags • ₹${String.format(Locale.US, "%.0f", totalDraftRent)}",
+                                containerColor = MandiColors.EmeraldSoft,
+                                contentColor = MandiColors.Emerald
                             )
                         }
-                        if (savedEntries.isEmpty()) {
-                            Text("No Aawak entries saved today yet.", fontSize = 13.sp, color = MandiColors.TextSub)
-                        } else {
-                            savedEntries.forEachIndexed { idx, entry ->
-                                if (idx > 0) HorizontalDivider(color = MandiColors.Divider)
-                                AawakSavedRow(
-                                    entry = entry,
-                                    onDelete = {
-                                        db.deleteAawakEntry(entry.id)
-                                        savedEntries = db.listAawakEntries(db.todayISO())
-                                    }
-                                )
+
+                        draftItems.forEachIndexed { idx, item ->
+                            HorizontalDivider(color = MandiColors.Divider)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("${idx + 1}. ${item.farmerName} • ${item.vegetableName}", fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, color = MandiColors.Text)
+                                    Text(
+                                        "${item.bags} Bags × ₹${String.format(Locale.US, "%.2f", item.rentPerBag)} = ₹${String.format(Locale.US, "%.2f", item.totalAmount)}",
+                                        style = tabularStyle(TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MandiColors.TextSub))
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    draftItems = draftItems.toMutableList().also { it.removeAt(idx) }
+                                }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Remove Lot", tint = MandiColors.Danger)
+                                }
                             }
                         }
                     }
                 }
             }
 
-            item { Spacer(Modifier.height(18.dp)) }
+            // 3. Add Farmer Stock Lot Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MandiColors.Divider),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MandiSectionHeader(
+                        title = "2. ADD FARMER STOCK LOT",
+                        icon = Icons.Default.Inventory2
+                    )
+
+                    AutoSuggestTextField(
+                        value = farmerName,
+                        onValueChange = { farmerName = it },
+                        label = "Farmer Name *",
+                        leadingIcon = Icons.Default.Agriculture,
+                        suggestions = farmersList,
+                        onImeAction = { vegFocusRequester.requestFocus() },
+                        onPick = { vegFocusRequester.requestFocus() }
+                    )
+
+                    AutoSuggestTextField(
+                        value = vegName,
+                        onValueChange = { vegName = it },
+                        label = "Vegetable Name *",
+                        leadingIcon = Icons.Default.Eco,
+                        focusRequester = vegFocusRequester,
+                        suggestions = vegList,
+                        onImeAction = { bagsFocusRequester.requestFocus() },
+                        onPick = { bagsFocusRequester.requestFocus() }
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = bagsText,
+                            onValueChange = { v -> bagsText = v.filter { it.isDigit() } },
+                            label = { Text("Bags *", fontWeight = FontWeight.Bold) },
+                            textStyle = tabularStyle(TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text)),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MandiColors.Primary,
+                                unfocusedBorderColor = MandiColors.Border
+                            ),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { rentFocusRequester.requestFocus() }),
+                            modifier = Modifier.weight(1f).focusRequester(bagsFocusRequester)
+                        )
+                        OutlinedTextField(
+                            value = rentPerBagText,
+                            onValueChange = { v ->
+                                if (v.count { it == '.' } <= 1 && v.all { it.isDigit() || it == '.' }) rentPerBagText = v
+                            },
+                            label = { Text("Rent / Bag (₹)", fontWeight = FontWeight.Bold) },
+                            textStyle = tabularStyle(TextStyle(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text)),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MandiColors.Primary,
+                                unfocusedBorderColor = MandiColors.Border
+                            ),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { addLot() }),
+                            modifier = Modifier.weight(1f).focusRequester(rentFocusRequester)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(color = MandiColors.PrimarySoft, shape = RoundedCornerShape(10.dp)) {
+                            Text(
+                                text = "Lot Rent: ₹ ${String.format(Locale.US, "%.2f", liveLotTotal)}",
+                                style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = MandiColors.Primary)),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                        Button(
+                            onClick = { addLot() },
+                            colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Primary),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("ADD LOT", fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+
+            // 4. Today's Saved Aawak Entries
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MandiColors.Divider),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("TODAY'S SAVED AAWAK (${savedEntries.size})", fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = MandiColors.TextSub)
+                        Text(
+                            "${savedEntries.sumOf { it.totalBags }} Bags",
+                            style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = MandiColors.Primary))
+                        )
+                    }
+                    if (savedEntries.isEmpty()) {
+                        Text("No Aawak entries saved today yet.", fontSize = 13.sp, color = MandiColors.TextSub)
+                    } else {
+                        savedEntries.forEachIndexed { idx, entry ->
+                            if (idx > 0) HorizontalDivider(color = MandiColors.Divider)
+                            AawakSavedRow(
+                                entry = entry,
+                                onDelete = {
+                                    db.deleteAawakEntry(entry.id)
+                                    savedEntries = db.listAawakEntries(db.todayISO())
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Discard Unsaved Aawak?", fontWeight = FontWeight.Bold) },
+            text = { Text("You have unsaved Aawak details. Leave without saving?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardDialog = false
+                    onBack()
+                }) {
+                    Text("Discard", color = MandiColors.Danger, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text("Keep Editing", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 
@@ -421,25 +533,24 @@ private fun AawakSavedRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(entry.aawakNo, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = MandiColors.Text)
+                Text(entry.aawakNo, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = MandiColors.Text)
                 StatusBadge(
-                    text = entry.rentPaidBy,
-                    containerColor = if (entry.rentPaidBy == "Merchant") MandiColors.AmberSoft else MandiColors.PrimarySoft,
-                    contentColor = if (entry.rentPaidBy == "Merchant") MandiColors.Amber else MandiColors.Primary
+                    text = "Paid: ${entry.rentPaidBy}",
+                    containerColor = MandiColors.PrimarySoft,
+                    contentColor = MandiColors.Primary
                 )
             }
             Text(
                 "${entry.driverName}${if (entry.vehicleNo.isNotBlank()) " (${entry.vehicleNo})" else ""}",
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
                 color = MandiColors.Text
             )
             Text(
                 "${entry.items.size} lot(s) • ${entry.totalBags} Bags • Rent ₹${String.format(Locale.US, "%.2f", entry.totalRent)}",
-                fontSize = 12.sp,
-                color = MandiColors.TextSub
+                style = tabularStyle(TextStyle(fontSize = 12.sp, color = MandiColors.TextSub))
             )
         }
         IconButton(onClick = onDelete) {

@@ -897,8 +897,7 @@ table.entry-table tr.row-stock-warn select {
   body.printing-thermal .toast-container { display: none !important; }
   body.printing-thermal #thermal-print-area {
     display: block !important;
-    width: 78mm !important;
     margin: 0 !important;
-    padding: 2mm !important;
+    box-sizing: border-box !important;
   }
 }

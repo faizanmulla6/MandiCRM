@@ -3,6 +3,7 @@ package com.cmech.mandicrm.mobile.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,7 +92,7 @@ fun StaffLoginScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(MandiColors.Primary, MandiColors.PrimaryMid, Color(0xFF065F46))
+                        listOf(MandiColors.Primary, MandiColors.PrimaryMid, MandiColors.Emerald)
                     )
                 )
                 .padding(pad)
@@ -106,9 +108,10 @@ fun StaffLoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                    border = BorderStroke(1.dp, MandiColors.Divider),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -119,7 +122,7 @@ fun StaffLoginScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            MandiBrandLogo(size = 52.dp)
+                            MandiBrandLogo(size = 54.dp)
                             Column {
                                 Text(
                                     text = "MandiCRM Mobile",
@@ -129,8 +132,8 @@ fun StaffLoginScreen(
                                 )
                                 Text(
                                     text = settingsState.shopName,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = MandiColors.Emerald
                                 )
                             }
@@ -145,13 +148,14 @@ fun StaffLoginScreen(
                         if (staffUsers.isEmpty()) {
                             Surface(
                                 color = MandiColors.AmberSoft,
+                                border = BorderStroke(1.dp, MandiColors.Amber.copy(alpha = 0.4f)),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = "No system users imported yet. Tap \"Load Desktop Masters (File / LAN)\" below first.",
                                     color = MandiColors.Amber,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     fontSize = 12.5.sp,
                                     modifier = Modifier.padding(10.dp)
                                 )
@@ -170,7 +174,7 @@ fun StaffLoginScreen(
                                     username = it
                                     errorMsg = ""
                                 },
-                                label = { Text("Username") },
+                                label = { Text("Username", fontWeight = FontWeight.SemiBold) },
                                 placeholder = { Text("Enter Desktop username") },
                                 leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                                 trailingIcon = {
@@ -178,14 +182,19 @@ fun StaffLoginScreen(
                                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = userPickerOpen)
                                     }
                                 },
+                                textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MandiColors.Primary,
+                                    unfocusedBorderColor = MandiColors.Border
+                                ),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Text,
                                     imeAction = ImeAction.Next
                                 ),
                                 modifier = Modifier
-                                    .menuAnchor()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
                                     .fillMaxWidth()
                             )
                             ExposedDropdownMenu(
@@ -196,7 +205,7 @@ fun StaffLoginScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Column {
-                                                Text(u.fullName, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                                Text(u.fullName, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                                                 Text("@${u.username} • ${u.role}", fontSize = 12.sp, color = MandiColors.TextSub)
                                             }
                                         },
@@ -216,7 +225,7 @@ fun StaffLoginScreen(
                                 password = it
                                 errorMsg = ""
                             },
-                            label = { Text("Password") },
+                            label = { Text("Password", fontWeight = FontWeight.SemiBold) },
                             placeholder = { Text("Enter Desktop password") },
                             leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                             trailingIcon = {
@@ -227,9 +236,14 @@ fun StaffLoginScreen(
                                     )
                                 }
                             },
+                            textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MandiColors.Primary,
+                                unfocusedBorderColor = MandiColors.Border
+                            ),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Done
@@ -238,7 +252,19 @@ fun StaffLoginScreen(
                         )
 
                         if (errorMsg.isNotEmpty()) {
-                            Text(errorMsg, color = MandiColors.Danger, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Surface(
+                                color = MandiColors.DangerSoft,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    errorMsg,
+                                    color = MandiColors.Danger,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                         }
 
                         Button(
@@ -268,22 +294,23 @@ fun StaffLoginScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (isVerifying) "VERIFYING..." else "LOGIN", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(if (isVerifying) "VERIFYING..." else "LOGIN", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                         }
 
                         OutlinedButton(
                             onClick = { showSyncDialog = true; syncStatus = "" },
+                            border = BorderStroke(1.dp, MandiColors.Border),
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(Icons.Default.CloudDownload, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("LOAD DESKTOP MASTERS (FILE / LAN)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("LOAD DESKTOP MASTERS (FILE / LAN)", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                         }
 
                         Text(
                             text = "Offline-first • Bluetooth Thermal Ready • Cmech Droid Tech Solution",
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             color = MandiColors.TextSub
                         )
                     }
@@ -299,7 +326,7 @@ fun StaffLoginScreen(
 
         AlertDialog(
             onDismissRequest = { if (!isSyncing) showSyncDialog = false },
-            title = { Text("Import Masters from Desktop PC", fontWeight = FontWeight.Bold) },
+            title = { Text("Import Masters from Desktop PC", fontWeight = FontWeight.ExtraBold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -307,26 +334,28 @@ fun StaffLoginScreen(
                 ) {
                     Text(
                         "Import Users, Farmers, Buyers, Vegetables & Shop Details from Desktop MandiCRM.",
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         color = MandiColors.TextSub
                     )
                     OutlinedButton(
                         onClick = { filePicker.launch(arrayOf("application/json", "*/*")) },
                         enabled = !isSyncing,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
                     ) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text("Load Setup File (.json)", fontWeight = FontWeight.Bold)
                     }
 
-                    HorizontalDivider()
-                    Text("Or Pull via Same Wi-Fi / LAN:", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MandiColors.Primary)
+                    HorizontalDivider(color = MandiColors.Divider)
+                    Text("Or Pull via Same Wi-Fi / LAN:", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = MandiColors.Primary)
                     OutlinedTextField(
                         value = lanUrl,
                         onValueChange = { lanUrl = it },
                         label = { Text("Desktop PC URL (e.g. http://192.168.1.5:5050)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -334,6 +363,7 @@ fun StaffLoginScreen(
                         onValueChange = { lanPin = it },
                         label = { Text("LAN Sync PIN") },
                         singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Button(
@@ -368,15 +398,16 @@ fun StaffLoginScreen(
                         },
                         enabled = !isSyncing,
                         colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Primary),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.Default.Wifi, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isSyncing) "Syncing..." else "Pull Masters Over Wi-Fi LAN", fontWeight = FontWeight.Bold)
+                        Text(if (isSyncing) "Syncing..." else "Pull Masters Over Wi-Fi LAN", fontWeight = FontWeight.ExtraBold)
                     }
 
                     if (syncStatus.isNotEmpty()) {
-                        Text(syncStatus, fontSize = 12.sp, color = if (syncStatus.startsWith("Synced") || syncStatus.startsWith("Loaded")) MandiColors.Emerald else MandiColors.Danger)
+                        Text(syncStatus, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (syncStatus.startsWith("Synced") || syncStatus.startsWith("Loaded")) MandiColors.Emerald else MandiColors.Danger)
                     }
                 }
             },

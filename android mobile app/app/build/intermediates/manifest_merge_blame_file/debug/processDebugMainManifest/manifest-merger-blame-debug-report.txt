@@ -31,22 +31,22 @@
 19-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:8:22-70
 20
 21    <permission
-21-->[androidx.core:core:1.13.1] C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1\AndroidManifest.xml:22:5-24:47
+21-->[androidx.core:core:1.15.0] C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\AndroidManifest.xml:22:5-24:47
 22        android:name="com.cmech.mandicrm.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-22-->[androidx.core:core:1.13.1] C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1\AndroidManifest.xml:23:9-81
+22-->[androidx.core:core:1.15.0] C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\AndroidManifest.xml:23:9-81
 23        android:protectionLevel="signature" />
-23-->[androidx.core:core:1.13.1] C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1\AndroidManifest.xml:24:9-44
+23-->[androidx.core:core:1.15.0] C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\AndroidManifest.xml:24:9-44
 24
 25    <uses-permission android:name="com.cmech.mandicrm.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
-25-->[androidx.core:core:1.13.1] C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1\AndroidManifest.xml:26:5-97
-25-->[androidx.core:core:1.13.1] C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1\AndroidManifest.xml:26:22-94
+25-->[androidx.core:core:1.15.0] C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\AndroidManifest.xml:26:5-97
+25-->[androidx.core:core:1.15.0] C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\AndroidManifest.xml:26:22-94
 26
 27    <application
 27-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:10:5-37:19
 28        android:allowBackup="true"
 28-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:11:9-35
 29        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
-29-->[androidx.core:core:1.13.1] C:\Users\faiza\.gradle\caches\transforms-4\8e0a0bff2d388b6446750efdf4a5758f\transformed\core-1.13.1\AndroidManifest.xml:28:18-86
+29-->[androidx.core:core:1.15.0] C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\AndroidManifest.xml:28:18-86
 30        android:debuggable="true"
 31        android:extractNativeLibs="false"
 32        android:icon="@drawable/ic_launcher"
@@ -57,111 +57,112 @@
 34-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:13:9-56
 35        android:supportsRtl="true"
 35-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:16:9-35
-36        android:theme="@style/Theme.MandiCRMMobile"
-36-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:17:9-52
-37        android:usesCleartextTraffic="true" >
-37-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:14:9-44
-38        <activity
-38-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:18:9-26:20
-39            android:name="com.cmech.mandicrm.mobile.MainActivity"
-39-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:19:13-41
-40            android:exported="true"
-40-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:20:13-36
-41            android:windowSoftInputMode="adjustResize" >
-41-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:21:13-55
-42            <intent-filter>
-42-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:22:13-25:29
-43                <action android:name="android.intent.action.MAIN" />
-43-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:23:17-69
-43-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:23:25-66
-44
-45                <category android:name="android.intent.category.LAUNCHER" />
-45-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:24:17-77
-45-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:24:27-74
-46            </intent-filter>
-47        </activity>
-48
-49        <provider
-50            android:name="androidx.core.content.FileProvider"
-50-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:29:13-62
-51            android:authorities="com.cmech.mandicrm.mobile.fileprovider"
-51-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:30:13-64
-52            android:exported="false"
-52-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:31:13-37
-53            android:grantUriPermissions="true" >
-53-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:32:13-47
-54            <meta-data
-54-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:33:13-35:54
-55                android:name="android.support.FILE_PROVIDER_PATHS"
-55-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:34:17-67
-56                android:resource="@xml/file_paths" />
-56-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:35:17-51
-57        </provider>
-58        <provider
-58-->[androidx.emoji2:emoji2:1.3.0] C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\AndroidManifest.xml:24:9-32:20
-59            android:name="androidx.startup.InitializationProvider"
-59-->[androidx.emoji2:emoji2:1.3.0] C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\AndroidManifest.xml:25:13-67
-60            android:authorities="com.cmech.mandicrm.mobile.androidx-startup"
-60-->[androidx.emoji2:emoji2:1.3.0] C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\AndroidManifest.xml:26:13-68
-61            android:exported="false" >
-61-->[androidx.emoji2:emoji2:1.3.0] C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\AndroidManifest.xml:27:13-37
-62            <meta-data
-62-->[androidx.emoji2:emoji2:1.3.0] C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\AndroidManifest.xml:29:13-31:52
-63                android:name="androidx.emoji2.text.EmojiCompatInitializer"
-63-->[androidx.emoji2:emoji2:1.3.0] C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\AndroidManifest.xml:30:17-75
-64                android:value="androidx.startup" />
-64-->[androidx.emoji2:emoji2:1.3.0] C:\Users\faiza\.gradle\caches\transforms-4\192474c036ec43764acdf6f3e34ae042\transformed\emoji2-1.3.0\AndroidManifest.xml:31:17-49
-65            <meta-data
-65-->[androidx.lifecycle:lifecycle-process:2.8.4] C:\Users\faiza\.gradle\caches\transforms-4\5b8ea465910fd80be9fa1407ed6ac524\transformed\lifecycle-process-2.8.4\AndroidManifest.xml:29:13-31:52
-66                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
-66-->[androidx.lifecycle:lifecycle-process:2.8.4] C:\Users\faiza\.gradle\caches\transforms-4\5b8ea465910fd80be9fa1407ed6ac524\transformed\lifecycle-process-2.8.4\AndroidManifest.xml:30:17-78
-67                android:value="androidx.startup" />
-67-->[androidx.lifecycle:lifecycle-process:2.8.4] C:\Users\faiza\.gradle\caches\transforms-4\5b8ea465910fd80be9fa1407ed6ac524\transformed\lifecycle-process-2.8.4\AndroidManifest.xml:31:17-49
-68            <meta-data
-68-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:29:13-31:52
-69                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
-69-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:30:17-85
-70                android:value="androidx.startup" />
-70-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:31:17-49
-71        </provider>
-72
-73        <receiver
-73-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:34:9-52:20
-74            android:name="androidx.profileinstaller.ProfileInstallReceiver"
-74-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:35:13-76
-75            android:directBootAware="false"
-75-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:36:13-44
-76            android:enabled="true"
-76-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:37:13-35
-77            android:exported="true"
-77-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:38:13-36
-78            android:permission="android.permission.DUMP" >
-78-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:39:13-57
-79            <intent-filter>
-79-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:40:13-42:29
-80                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
-80-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:17-91
-80-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:41:25-88
-81            </intent-filter>
-82            <intent-filter>
-82-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:43:13-45:29
-83                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
-83-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:17-85
-83-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:44:25-82
-84            </intent-filter>
-85            <intent-filter>
-85-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:46:13-48:29
-86                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
-86-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:17-88
-86-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:47:25-85
-87            </intent-filter>
-88            <intent-filter>
-88-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:49:13-51:29
-89                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
-89-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:17-95
-89-->[androidx.profileinstaller:profileinstaller:1.3.1] C:\Users\faiza\.gradle\caches\transforms-4\4e16cc280eaa0a1f5277c41379c36ea2\transformed\profileinstaller-1.3.1\AndroidManifest.xml:50:25-92
-90            </intent-filter>
-91        </receiver>
-92    </application>
-93
-94</manifest>
+36        android:testOnly="true"
+37        android:theme="@style/Theme.MandiCRMMobile"
+37-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:17:9-52
+38        android:usesCleartextTraffic="true" >
+38-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:14:9-44
+39        <activity
+39-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:18:9-26:20
+40            android:name="com.cmech.mandicrm.mobile.MainActivity"
+40-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:19:13-41
+41            android:exported="true"
+41-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:20:13-36
+42            android:windowSoftInputMode="adjustResize" >
+42-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:21:13-55
+43            <intent-filter>
+43-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:22:13-25:29
+44                <action android:name="android.intent.action.MAIN" />
+44-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:23:17-69
+44-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:23:25-66
+45
+46                <category android:name="android.intent.category.LAUNCHER" />
+46-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:24:17-77
+46-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:24:27-74
+47            </intent-filter>
+48        </activity>
+49
+50        <provider
+51            android:name="androidx.core.content.FileProvider"
+51-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:29:13-62
+52            android:authorities="com.cmech.mandicrm.mobile.fileprovider"
+52-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:30:13-64
+53            android:exported="false"
+53-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:31:13-37
+54            android:grantUriPermissions="true" >
+54-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:32:13-47
+55            <meta-data
+55-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:33:13-35:54
+56                android:name="android.support.FILE_PROVIDER_PATHS"
+56-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:34:17-67
+57                android:resource="@xml/file_paths" />
+57-->D:\Commision agent V2\android mobile app\app\src\main\AndroidManifest.xml:35:17-51
+58        </provider>
+59        <provider
+59-->[androidx.emoji2:emoji2:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\AndroidManifest.xml:24:9-32:20
+60            android:name="androidx.startup.InitializationProvider"
+60-->[androidx.emoji2:emoji2:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\AndroidManifest.xml:25:13-67
+61            android:authorities="com.cmech.mandicrm.mobile.androidx-startup"
+61-->[androidx.emoji2:emoji2:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\AndroidManifest.xml:26:13-68
+62            android:exported="false" >
+62-->[androidx.emoji2:emoji2:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\AndroidManifest.xml:27:13-37
+63            <meta-data
+63-->[androidx.emoji2:emoji2:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\AndroidManifest.xml:29:13-31:52
+64                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+64-->[androidx.emoji2:emoji2:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\AndroidManifest.xml:30:17-75
+65                android:value="androidx.startup" />
+65-->[androidx.emoji2:emoji2:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\AndroidManifest.xml:31:17-49
+66            <meta-data
+66-->[androidx.lifecycle:lifecycle-process:2.9.4] C:\Users\faiza\.gradle\caches\transforms-4\1b69b5d3c76c3e0e96ebabefcac385d7\transformed\lifecycle-process-2.9.4\AndroidManifest.xml:29:13-31:52
+67                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+67-->[androidx.lifecycle:lifecycle-process:2.9.4] C:\Users\faiza\.gradle\caches\transforms-4\1b69b5d3c76c3e0e96ebabefcac385d7\transformed\lifecycle-process-2.9.4\AndroidManifest.xml:30:17-78
+68                android:value="androidx.startup" />
+68-->[androidx.lifecycle:lifecycle-process:2.9.4] C:\Users\faiza\.gradle\caches\transforms-4\1b69b5d3c76c3e0e96ebabefcac385d7\transformed\lifecycle-process-2.9.4\AndroidManifest.xml:31:17-49
+69            <meta-data
+69-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:29:13-31:52
+70                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+70-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:30:17-85
+71                android:value="androidx.startup" />
+71-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:31:17-49
+72        </provider>
+73
+74        <receiver
+74-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:34:9-52:20
+75            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+75-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:35:13-76
+76            android:directBootAware="false"
+76-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:36:13-44
+77            android:enabled="true"
+77-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:37:13-35
+78            android:exported="true"
+78-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:38:13-36
+79            android:permission="android.permission.DUMP" >
+79-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:39:13-57
+80            <intent-filter>
+80-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:40:13-42:29
+81                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+81-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:17-91
+81-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:41:25-88
+82            </intent-filter>
+83            <intent-filter>
+83-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:43:13-45:29
+84                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+84-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:17-85
+84-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:44:25-82
+85            </intent-filter>
+86            <intent-filter>
+86-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:46:13-48:29
+87                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+87-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:17-88
+87-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:47:25-85
+88            </intent-filter>
+89            <intent-filter>
+89-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:49:13-51:29
+90                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+90-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:17-95
+90-->[androidx.profileinstaller:profileinstaller:1.4.0] C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\AndroidManifest.xml:50:25-92
+91            </intent-filter>
+92        </receiver>
+93    </application>
+94
+95</manifest>

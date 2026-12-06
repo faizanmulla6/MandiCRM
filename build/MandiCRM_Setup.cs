@@ -151,6 +151,9 @@ namespace MandiCRMSetup {
                     }
                 }
 
+                // Configure Windows Defender Firewall for LAN Sync (port 5050 + bundled node.exe)
+                bool firewallConfigured = ConfigureWindowsFirewall(installDir);
+
                 // Create uninstall.bat & register in Windows Control Panel / Apps & Features
                 string uninstallBat = WriteUninstaller(installDir);
                 RegisterUninstallEntry(installDir, uninstallBat);
@@ -168,9 +171,14 @@ namespace MandiCRMSetup {
                 CreateShortcut(Path.Combine(startMenuDir, "Stop MandiCRM.lnk"), stopPath, installDir, "Stop MandiCRM Background Server", exePath);
                 CreateShortcut(Path.Combine(startMenuDir, "Uninstall MandiCRM.lnk"), uninstallBat, installDir, "Uninstall MandiCRM", exePath);
 
+                string fwNote = firewallConfigured
+                    ? "\nWindows Firewall: Allowed for Mobile LAN Sync (Port 5050, all networks)."
+                    : "\nWindows Firewall: Permission was skipped/declined (Mobile LAN Sync may be blocked by Windows Firewall).";
+
                 string doneTitle = isUpdate ? "Update Complete" : "Installation Complete";
                 string doneMsg = (isUpdate ? "MandiCRM has been updated to v" + APP_VERSION + "!" : "MandiCRM has been installed and activated for this computer!") +
                     "\n\nInstall Location: " + installDir +
+                    fwNote +
                     "\nControl Panel / Apps & Features uninstall entry registered.\n\nLaunch MandiCRM now?";
 
                 if (MessageBox.Show(doneMsg, doneTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) {
@@ -237,12 +245,50 @@ namespace MandiCRMSetup {
             } catch {}
         }
 
+        static bool ConfigureWindowsFirewall(string installDir) {
+            try {
+                string nodeExe = Path.Combine(installDir, "runtime", "node.exe");
+                string launcherExe = Path.Combine(installDir, "MandiCRM.exe");
+                string batPath = Path.Combine(Path.GetTempPath(), "mandicrm_fw_" + Guid.NewGuid().ToString("N") + ".bat");
+                string batContent =
+                    "@echo off\r\n" +
+                    "netsh advfirewall firewall delete rule name=\"MandiCRM LAN Sync (Port 5050)\" >nul 2>&1\r\n" +
+                    "netsh advfirewall firewall delete rule name=\"MandiCRM Server (Node.js)\" >nul 2>&1\r\n" +
+                    "netsh advfirewall firewall delete rule name=\"MandiCRM Launcher\" >nul 2>&1\r\n" +
+                    "netsh advfirewall firewall add rule name=\"MandiCRM LAN Sync (Port 5050)\" dir=in action=allow protocol=TCP localport=5050 profile=any enable=yes >nul\r\n" +
+                    "netsh advfirewall firewall add rule name=\"MandiCRM Server (Node.js)\" dir=in action=allow program=\"" + nodeExe + "\" profile=any enable=yes >nul\r\n" +
+                    "netsh advfirewall firewall add rule name=\"MandiCRM Launcher\" dir=in action=allow program=\"" + launcherExe + "\" profile=any enable=yes >nul\r\n";
+                File.WriteAllText(batPath, batContent);
+                try {
+                    var psi = new ProcessStartInfo {
+                        FileName = "cmd.exe",
+                        Arguments = "/c \"" + batPath + "\"",
+                        Verb = "runas",
+                        UseShellExecute = true,
+                        WindowStyle = ProcessWindowStyle.Hidden,
+                    };
+                    using (var proc = Process.Start(psi)) {
+                        if (proc == null) return false;
+                        proc.WaitForExit(15000);
+                        return proc.ExitCode == 0;
+                    }
+                } finally {
+                    try { if (File.Exists(batPath)) File.Delete(batPath); } catch {}
+                }
+            } catch {
+                return false;
+            }
+        }
+
         static string WriteUninstaller(string installDir) {
             string uninstallBat = Path.Combine(installDir, "uninstall.bat");
             string content =
                 "@echo off\r\n" +
                 "echo Uninstalling MandiCRM...\r\n" +
                 "for /f \"tokens=5\" %%a in ('netstat -aon ^| findstr :5050 ^| findstr LISTENING') do taskkill /F /PID %%a >nul 2>&1\r\n" +
+                "netsh advfirewall firewall delete rule name=\"MandiCRM LAN Sync (Port 5050)\" >nul 2>&1\r\n" +
+                "netsh advfirewall firewall delete rule name=\"MandiCRM Server (Node.js)\" >nul 2>&1\r\n" +
+                "netsh advfirewall firewall delete rule name=\"MandiCRM Launcher\" >nul 2>&1\r\n" +
                 "del /f /q \"%USERPROFILE%\\Desktop\\MandiCRM.lnk\" >nul 2>&1\r\n" +
                 "rmdir /s /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\MandiCRM\" >nul 2>&1\r\n" +
                 "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MandiCRM\" /f >nul 2>&1\r\n" +

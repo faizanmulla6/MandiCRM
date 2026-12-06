@@ -1,4 +1,4 @@
-import { api, fmtINR, fmtNum, fmtDate, todayISO, esc, toast, showModal, attachAutocomplete, hasPerm, shareOnWhatsApp, getWhatsAppFooter, COMPANY_ATTRIBUTION } from '../api.js';
+import { api, fmtINR, fmtNum, fmtDate, todayISO, esc, toast, showModal, attachAutocomplete, hasPerm, shareOnWhatsApp, getWhatsAppFooter, applyGlobalPrintStyles, getFirmPrintConfig, renderMandiBrandHtml, COMPANY_ATTRIBUTION } from '../api.js';
 
 export async function renderLedgers(container, { user, firm }) {
   let activeTab = 'farmers';
@@ -8,6 +8,75 @@ export async function renderLedgers(container, { user, firm }) {
     const uRes = await api.get('/api/users/active-names');
     staffUsers = uRes.users || [];
   } catch (_) {}
+
+  function printLedgerStatement(pageSize) {
+    const ledgerCfg = getFirmPrintConfig(firm, 'ledger');
+    const sz = pageSize === 'A5' ? 'A5' : 'A4';
+    applyGlobalPrintStyles(firm, {
+      ...ledgerCfg,
+      pageSize: sz,
+      orientation: 'portrait',
+      margin: ledgerCfg.margin || (sz === 'A5' ? '6mm' : '8mm'),
+      adaptivePrint: false,
+    }, 'ledger');
+    document.body.classList.add('printing-modal');
+    const restore = () => {
+      document.body.classList.remove('printing-modal');
+      applyGlobalPrintStyles(firm);
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    window.print();
+    setTimeout(() => {
+      document.body.classList.remove('printing-modal');
+      applyGlobalPrintStyles(firm);
+    }, 500);
+  }
+
+  function openLedgerSummaryPrintModal(title, subtitle, headersHtml, rowsHtml, totalRowHtml, count) {
+    if (count === 0) {
+      return toast('All accounts in this ledger have zero closing balance.', 'info');
+    }
+    const ls = getFirmPrintConfig(firm, 'ledger').pageSize === 'A5' ? 'A5' : 'A4';
+    showModal({
+      title: `🖨 ${title}`,
+      wide: true,
+      bodyHtml: `
+        <div class="mandi-bill">
+          <div class="mandi-bill-top">
+            <div class="mandi-bill-logo-wrap"><img src="${firm?.logo_data || '/logo.svg'}" class="mandi-bill-logo" alt="Logo"></div>
+            ${renderMandiBrandHtml(firm, title.toUpperCase())}
+            <div style="width:90px;text-align:right;font-size:11.5px;font-weight:600;">${fmtDate(todayISO())}</div>
+          </div>
+          <div class="mandi-meta-row">
+            <div><strong>${esc(subtitle)}</strong></div>
+            <div><strong>Non-Zero Accounts: ${count}</strong></div>
+          </div>
+          <table class="mandi-table compact-a4-table">
+            <thead><tr>${headersHtml}</tr></thead>
+            <tbody>
+              ${rowsHtml}
+              <tr class="total-row">${totalRowHtml}</tr>
+            </tbody>
+          </table>
+          <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1</span></div>
+        </div>
+      `,
+      footerHtml: `<button class="btn btn-secondary" id="lsSumClose">Close</button><select id="lsSumSize" style="width:auto;padding:6px 10px;"><option value="A4" ${ls === 'A4' ? 'selected' : ''}>A4 Portrait</option><option value="A5" ${ls === 'A5' ? 'selected' : ''}>A5 Portrait</option></select><button class="btn btn-primary" id="lsSumPrint">Print</button>`,
+      onMount: (close) => {
+        document.getElementById('lsSumClose').onclick = close;
+        document.getElementById('lsSumPrint').onclick = () => {
+          printLedgerStatement(document.getElementById('lsSumSize')?.value || 'A4');
+        };
+      },
+    });
+  }
+
+  function sevenDaysAgoISO() {
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    return d.toISOString().slice(0, 10);
+  }
 
   function buildPersonOptions(defaultName) {
     const names = new Set(staffUsers.map(u => u.full_name || u.username).filter(Boolean));
@@ -62,6 +131,7 @@ export async function renderLedgers(container, { user, firm }) {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <input type="text" id="fLedgerSearch" value="${esc(search)}" placeholder="Search farmer..." style="width:180px;">
+            <button class="btn btn-secondary" id="printFarmerSummaryBtn">🖨 Print Summary</button>
             ${hasPerm(user, 'ledger_edit') ? `<button class="btn btn-secondary" id="editFarmerPayBtn">✎ Edit Payments</button>` : ''}
             <button class="btn btn-secondary" id="bulkFarmerPayBtn">⚡ Bulk Pay / Advance</button>
             <button class="btn btn-primary" id="recFarmerPayBtn">+ Pay Farmer / Advance</button>
@@ -115,20 +185,47 @@ export async function renderLedgers(container, { user, firm }) {
       renderFarmerLedger(body);
     });
 
+    document.getElementById('printFarmerSummaryBtn').onclick = () => {
+      const nonZero = ledgers.filter(r => Math.abs(Number(r.closing_balance) || 0) > 0.009);
+      const t = nonZero.reduce((a, r) => {
+        a.open += r.opening_balance; a.net += r.net_purchase_value; a.adv += r.advances; a.paid += r.payment_paid; a.close += r.closing_balance;
+        return a;
+      }, { open: 0, net: 0, adv: 0, paid: 0, close: 0 });
+      openLedgerSummaryPrintModal(
+        'Farmer Account Ledger Summary',
+        'Farmers with Non-Zero Closing Balance',
+        '<th>Farmer Name</th><th>Mobile</th><th class="num">Opening Bal</th><th class="num">Net Purchase</th><th class="num">Advances</th><th class="num">Paid</th><th class="num">Closing Bal</th>',
+        nonZero.map(r => `<tr class="item-row"><td><strong>${esc(r.name)}</strong></td><td>${esc(r.mobile_no || '—')}</td><td class="num">${fmtNum(r.opening_balance, 2)}</td><td class="num">${fmtNum(r.net_purchase_value, 2)}</td><td class="num">${fmtNum(r.advances, 2)}</td><td class="num">${fmtNum(r.payment_paid, 2)}</td><td class="num"><strong>${fmtNum(r.closing_balance, 2)}</strong></td></tr>`).join(''),
+        `<td colspan="2" style="text-align:right;">TOTAL</td><td class="num">${fmtNum(t.open, 2)}</td><td class="num">${fmtNum(t.net, 2)}</td><td class="num">${fmtNum(t.adv, 2)}</td><td class="num">${fmtNum(t.paid, 2)}</td><td class="num">${fmtNum(t.close, 2)}</td>`,
+        nonZero.length
+      );
+    };
+
     const editFarmerPayBtn = document.getElementById('editFarmerPayBtn');
     if (editFarmerPayBtn) {
       editFarmerPayBtn.onclick = async () => {
+        let fromDate = sevenDaysAgoISO();
+        let toDate = todayISO();
         const openEditor = async () => {
-          const { payments } = await api.get('/api/payments/farmers');
+          const qs = new URLSearchParams();
+          if (fromDate) qs.set('fromDate', fromDate);
+          if (toDate) qs.set('toDate', toDate);
+          const { payments } = await api.get(`/api/payments/farmers?${qs.toString()}`);
           showModal({
             title: 'Edit / Delete Farmer Payments & Advances',
             wide: true,
             bodyHtml: `
-              <div class="table-wrap" style="max-height:440px;overflow-y:auto;">
+              <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;">
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">From Date</label><input type="date" id="epFrom" value="${fromDate}"></div>
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">To Date</label><input type="date" id="epTo" value="${toDate}"></div>
+                <button class="btn btn-primary btn-sm" id="epFilterBtn">Filter</button>
+                <button class="btn btn-secondary btn-sm" id="epAllBtn">Show All</button>
+              </div>
+              <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
                 <table class="data-table">
                   <thead><tr><th>Date</th><th>Farmer</th><th>Type</th><th>Amount (₹)</th><th>Mode</th><th>Notes</th><th>Actions</th></tr></thead>
                   <tbody>
-                    ${payments.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:#64748b;">No payments recorded.</td></tr>` :
+                    ${payments.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:#64748b;">No payments recorded in selected date range.</td></tr>` :
                       payments.map(p => `
                         <tr data-pid="${p.id}">
                           <td><input type="date" class="ep-date" value="${p.payment_date}" style="padding:4px 6px;"></td>
@@ -158,6 +255,18 @@ export async function renderLedgers(container, { user, firm }) {
             `,
             footerHtml: `<button class="btn btn-secondary" id="epClose">Close</button>`,
             onMount: (close) => {
+              document.getElementById('epFilterBtn').onclick = () => {
+                fromDate = document.getElementById('epFrom').value;
+                toDate = document.getElementById('epTo').value;
+                close();
+                openEditor();
+              };
+              document.getElementById('epAllBtn').onclick = () => {
+                fromDate = '';
+                toDate = '';
+                close();
+                openEditor();
+              };
               document.getElementById('epClose').onclick = () => { close(); renderFarmerLedger(body); };
               document.querySelectorAll('.ep-save').forEach(b => {
                 b.onclick = async () => {
@@ -350,7 +459,7 @@ export async function renderLedgers(container, { user, firm }) {
                       <div class="cat">FARMER ACCOUNT LEDGER STATEMENT</div>
                     </div>
                   </div>
-                  <div style="width:72px;text-align:right;font-size:11.5px;font-weight:600;">A4 Statement</div>
+                  <div style="width:72px;"></div>
                 </div>
                 <div class="mandi-meta-row">
                   <div>
@@ -420,7 +529,7 @@ export async function renderLedgers(container, { user, firm }) {
                 </div>
               </div>
             `,
-            footerHtml: `<button class="btn btn-success" id="stWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="stClose">Close</button><button class="btn btn-primary" id="stPrintBtn">Print A4</button>`,
+            footerHtml: (() => { const ls = getFirmPrintConfig(firm, 'ledger').pageSize === 'A5' ? 'A5' : 'A4'; return `<button class="btn btn-success" id="stWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="stClose">Close</button><select id="stPrintSize" style="width:auto;padding:6px 10px;"><option value="A4" ${ls === 'A4' ? 'selected' : ''}>A4 Portrait</option><option value="A5" ${ls === 'A5' ? 'selected' : ''}>A5 Portrait</option></select><button class="btn btn-primary" id="stPrintBtn">Print</button>`; })(),
             onMount: (close) => {
               document.getElementById('stClose').onclick = close;
               document.getElementById('stWaBtn').onclick = () => {
@@ -445,9 +554,7 @@ export async function renderLedgers(container, { user, firm }) {
                 loadFarmerStmt();
               };
               document.getElementById('stPrintBtn').onclick = () => {
-                document.body.classList.add('printing-modal');
-                window.print();
-                setTimeout(() => document.body.classList.remove('printing-modal'), 300);
+                printLedgerStatement(document.getElementById('stPrintSize')?.value || 'A4');
               };
             },
           });
@@ -482,6 +589,7 @@ export async function renderLedgers(container, { user, firm }) {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <input type="text" id="bLedgerSearch" value="${esc(search)}" placeholder="Search buyer..." style="width:180px;">
+            <button class="btn btn-secondary" id="printBuyerSummaryBtn">🖨 Print Summary</button>
             ${hasPerm(user, 'ledger_edit') ? `<button class="btn btn-secondary" id="editBuyerPayBtn">✎ Edit Receipts</button>` : ''}
             <button class="btn btn-secondary" id="bulkBuyerPayBtn">⚡ Bulk Receive From Buyers</button>
             <button class="btn btn-success" id="recBuyerPayBtn">+ Receive From Buyer</button>
@@ -538,20 +646,47 @@ export async function renderLedgers(container, { user, firm }) {
       renderBuyerLedger(body);
     });
 
+    document.getElementById('printBuyerSummaryBtn').onclick = () => {
+      const nonZero = ledgers.filter(r => Math.abs(Number(r.closing_balance) || 0) > 0.009);
+      const t = nonZero.reduce((a, r) => {
+        a.open += r.opening_balance; a.woc += r.receipt_without_commission; a.comm += r.total_commission_cash; a.wc += r.sale_with_commission; a.rec += r.amount_received; a.close += r.closing_balance;
+        return a;
+      }, { open: 0, woc: 0, comm: 0, wc: 0, rec: 0, close: 0 });
+      openLedgerSummaryPrintModal(
+        'Buyer Account Ledger Summary',
+        'Buyers with Non-Zero Closing Balance',
+        '<th>Buyer Name</th><th>Mobile</th><th class="num">Opening Bal</th><th class="num">Sale (w/o Comm)</th><th class="num">Comm</th><th class="num">Sale (With Comm)</th><th class="num">Received</th><th class="num">Closing Bal</th>',
+        nonZero.map(r => `<tr class="item-row"><td><strong>${esc(r.name)}</strong></td><td>${esc(r.mobile_no || '—')}</td><td class="num">${fmtNum(r.opening_balance, 2)}</td><td class="num">${fmtNum(r.receipt_without_commission, 2)}</td><td class="num">${fmtNum(r.total_commission_cash, 2)}</td><td class="num">${fmtNum(r.sale_with_commission, 2)}</td><td class="num">${fmtNum(r.amount_received, 2)}</td><td class="num"><strong>${fmtNum(r.closing_balance, 2)}</strong></td></tr>`).join(''),
+        `<td colspan="2" style="text-align:right;">TOTAL</td><td class="num">${fmtNum(t.open, 2)}</td><td class="num">${fmtNum(t.woc, 2)}</td><td class="num">${fmtNum(t.comm, 2)}</td><td class="num">${fmtNum(t.wc, 2)}</td><td class="num">${fmtNum(t.rec, 2)}</td><td class="num">${fmtNum(t.close, 2)}</td>`,
+        nonZero.length
+      );
+    };
+
     const editBuyerPayBtn = document.getElementById('editBuyerPayBtn');
     if (editBuyerPayBtn) {
       editBuyerPayBtn.onclick = async () => {
+        let fromDate = sevenDaysAgoISO();
+        let toDate = todayISO();
         const openEditor = async () => {
-          const { payments } = await api.get('/api/payments/buyers');
+          const qs = new URLSearchParams();
+          if (fromDate) qs.set('fromDate', fromDate);
+          if (toDate) qs.set('toDate', toDate);
+          const { payments } = await api.get(`/api/payments/buyers?${qs.toString()}`);
           showModal({
             title: 'Edit / Delete Buyer Receipts',
             wide: true,
             bodyHtml: `
-              <div class="table-wrap" style="max-height:440px;overflow-y:auto;">
+              <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;">
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">From Date</label><input type="date" id="ebFrom" value="${fromDate}"></div>
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">To Date</label><input type="date" id="ebTo" value="${toDate}"></div>
+                <button class="btn btn-primary btn-sm" id="ebFilterBtn">Filter</button>
+                <button class="btn btn-secondary btn-sm" id="ebAllBtn">Show All</button>
+              </div>
+              <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
                 <table class="data-table">
                   <thead><tr><th>Date</th><th>Buyer</th><th>Amount (₹)</th><th>Mode</th><th>Notes</th><th>Actions</th></tr></thead>
                   <tbody>
-                    ${payments.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:#64748b;">No buyer receipts recorded.</td></tr>` :
+                    ${payments.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:#64748b;">No buyer receipts recorded in selected date range.</td></tr>` :
                       payments.map(p => `
                         <tr data-pid="${p.id}">
                           <td><input type="date" class="eb-date" value="${p.payment_date}" style="padding:4px 6px;"></td>
@@ -575,6 +710,18 @@ export async function renderLedgers(container, { user, firm }) {
             `,
             footerHtml: `<button class="btn btn-secondary" id="ebClose">Close</button>`,
             onMount: (close) => {
+              document.getElementById('ebFilterBtn').onclick = () => {
+                fromDate = document.getElementById('ebFrom').value;
+                toDate = document.getElementById('ebTo').value;
+                close();
+                openEditor();
+              };
+              document.getElementById('ebAllBtn').onclick = () => {
+                fromDate = '';
+                toDate = '';
+                close();
+                openEditor();
+              };
               document.getElementById('ebClose').onclick = () => { close(); renderBuyerLedger(body); };
               document.querySelectorAll('.eb-save').forEach(b => {
                 b.onclick = async () => {
@@ -749,7 +896,7 @@ export async function renderLedgers(container, { user, firm }) {
                       <div class="cat">BUYER ACCOUNT LEDGER STATEMENT</div>
                     </div>
                   </div>
-                  <div style="width:72px;text-align:right;font-size:11.5px;font-weight:600;">A4 Statement</div>
+                  <div style="width:72px;"></div>
                 </div>
                 <div class="mandi-meta-row">
                   <div>
@@ -816,7 +963,7 @@ export async function renderLedgers(container, { user, firm }) {
                 </div>
               </div>
             `,
-            footerHtml: `<button class="btn btn-success" id="bstWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="bstClose">Close</button><button class="btn btn-primary" id="bstPrintBtn">Print A4</button>`,
+            footerHtml: (() => { const ls = getFirmPrintConfig(firm, 'ledger').pageSize === 'A5' ? 'A5' : 'A4'; return `<button class="btn btn-success" id="bstWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="bstClose">Close</button><select id="bstPrintSize" style="width:auto;padding:6px 10px;"><option value="A4" ${ls === 'A4' ? 'selected' : ''}>A4 Portrait</option><option value="A5" ${ls === 'A5' ? 'selected' : ''}>A5 Portrait</option></select><button class="btn btn-primary" id="bstPrintBtn">Print</button>`; })(),
             onMount: (close) => {
               document.getElementById('bstClose').onclick = close;
               document.getElementById('bstWaBtn').onclick = () => {
@@ -841,9 +988,7 @@ export async function renderLedgers(container, { user, firm }) {
                 loadBuyerStmt();
               };
               document.getElementById('bstPrintBtn').onclick = () => {
-                document.body.classList.add('printing-modal');
-                window.print();
-                setTimeout(() => document.body.classList.remove('printing-modal'), 300);
+                printLedgerStatement(document.getElementById('bstPrintSize')?.value || 'A4');
               };
             },
           });
@@ -880,6 +1025,7 @@ export async function renderLedgers(container, { user, firm }) {
             <div class="card-subtitle">Tracks Cash Business sales, Buyer collections, Farmer &amp; Transporter payouts &amp; Cash Handovers per Staff</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-secondary" id="printStaffSummaryBtn">🖨 Print Summary</button>
             ${hasPerm(user, 'ledger_edit') ? `<button class="btn btn-secondary" id="editStaffSettleBtn">✎ Edit Handovers / Float</button>` : ''}
             <button class="btn btn-success" id="recStaffSettleBtn">+ Record Staff Handover / Float</button>
           </div>
@@ -929,16 +1075,28 @@ export async function renderLedgers(container, { user, firm }) {
     const editStaffBtn = document.getElementById('editStaffSettleBtn');
     if (editStaffBtn) {
       editStaffBtn.onclick = async () => {
-        const { settlements } = await api.get('/api/ledgers/staff/settlements');
-        showModal({
-          title: 'Edit / Delete Staff Handovers & Float',
-          wide: true,
-          bodyHtml: `
-            <div style="max-height:420px;overflow-y:auto;">
-              <table class="data-table">
-                <thead><tr><th>Date</th><th>Staff</th><th>Type</th><th>Mode</th><th class="num">Amount</th><th>Notes</th><th>Actions</th></tr></thead>
-                <tbody>
-                  ${settlements.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">No staff settlements recorded.</td></tr>` :
+        let fromDate = sevenDaysAgoISO();
+        let toDate = todayISO();
+        const openStaffEditor = async () => {
+          const qs = new URLSearchParams();
+          if (fromDate) qs.set('fromDate', fromDate);
+          if (toDate) qs.set('toDate', toDate);
+          const { settlements } = await api.get(`/api/ledgers/staff/settlements?${qs.toString()}`);
+          showModal({
+            title: 'Edit / Delete Staff Handovers & Float',
+            wide: true,
+            bodyHtml: `
+              <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;">
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">From Date</label><input type="date" id="ssFrom" value="${fromDate}"></div>
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">To Date</label><input type="date" id="ssTo" value="${toDate}"></div>
+                <button class="btn btn-primary btn-sm" id="ssFilterBtn">Filter</button>
+                <button class="btn btn-secondary btn-sm" id="ssAllBtn">Show All</button>
+              </div>
+              <div style="max-height:400px;overflow-y:auto;">
+                <table class="data-table">
+                  <thead><tr><th>Date</th><th>Staff</th><th>Type</th><th>Mode</th><th class="num">Amount</th><th>Notes</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    ${settlements.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">No staff settlements recorded in selected date range.</td></tr>` :
                     settlements.map((s, idx) => `
                       <tr>
                         <td>${fmtDate(s.settlement_date)}</td>
@@ -959,6 +1117,18 @@ export async function renderLedgers(container, { user, firm }) {
           `,
           footerHtml: `<button class="btn btn-secondary" id="ssListClose">Close</button>`,
           onMount: (close) => {
+            document.getElementById('ssFilterBtn').onclick = () => {
+              fromDate = document.getElementById('ssFrom').value;
+              toDate = document.getElementById('ssTo').value;
+              close();
+              openStaffEditor();
+            };
+            document.getElementById('ssAllBtn').onclick = () => {
+              fromDate = '';
+              toDate = '';
+              close();
+              openStaffEditor();
+            };
             document.getElementById('ssListClose').onclick = close;
             document.querySelectorAll('.ss-edit-row').forEach(eb => {
               eb.onclick = () => {
@@ -1016,12 +1186,30 @@ export async function renderLedgers(container, { user, firm }) {
             });
           },
         });
+        };
+        await openStaffEditor();
       };
     }
 
     document.getElementById('slSearchBtn').onclick = () => {
       search = document.getElementById('slSearch').value.trim();
       renderStaffLedger(body);
+    };
+
+    document.getElementById('printStaffSummaryBtn').onclick = () => {
+      const nonZero = ledgers.filter(s => Math.abs(Number(s.net_cash_in_hand) || 0) > 0.009);
+      const t = nonZero.reduce((a, s) => {
+        a.cb += s.cash_business_collected; a.br += s.buyer_receipts_collected; a.fl += s.cash_float_given; a.pf += s.paid_to_farmers; a.pt += (s.paid_to_transporters || 0); a.ho += s.handed_over; a.net += s.net_cash_in_hand;
+        return a;
+      }, { cb: 0, br: 0, fl: 0, pf: 0, pt: 0, ho: 0, net: 0 });
+      openLedgerSummaryPrintModal(
+        'Staff Cash Ledger Summary',
+        'Staff with Non-Zero Net Cash in Hand',
+        '<th>Staff Name</th><th class="num">Cash Biz</th><th class="num">Buyer Rec</th><th class="num">Float</th><th class="num">Paid Farmers</th><th class="num">Paid Transp</th><th class="num">Handover</th><th class="num">Net Cash</th>',
+        nonZero.map(s => `<tr class="item-row"><td><strong>${esc(s.staff_name)}</strong></td><td class="num">${fmtNum(s.cash_business_collected, 2)}</td><td class="num">${fmtNum(s.buyer_receipts_collected, 2)}</td><td class="num">${fmtNum(s.cash_float_given, 2)}</td><td class="num">${fmtNum(s.paid_to_farmers, 2)}</td><td class="num">${fmtNum(s.paid_to_transporters || 0, 2)}</td><td class="num">${fmtNum(s.handed_over, 2)}</td><td class="num"><strong>${fmtNum(s.net_cash_in_hand, 2)}</strong></td></tr>`).join(''),
+        `<td style="text-align:right;">TOTAL</td><td class="num">${fmtNum(t.cb, 2)}</td><td class="num">${fmtNum(t.br, 2)}</td><td class="num">${fmtNum(t.fl, 2)}</td><td class="num">${fmtNum(t.pf, 2)}</td><td class="num">${fmtNum(t.pt, 2)}</td><td class="num">${fmtNum(t.ho, 2)}</td><td class="num">${fmtNum(t.net, 2)}</td>`,
+        nonZero.length
+      );
     };
 
     document.getElementById('recStaffSettleBtn').onclick = () => {
@@ -1158,7 +1346,7 @@ export async function renderLedgers(container, { user, firm }) {
                 <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1</span></div>
               </div>
             `,
-            footerHtml: `<button class="btn btn-success" id="stsWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="stsClose">Close</button><button class="btn btn-primary" id="stsPrintBtn">Print A4</button>`,
+            footerHtml: (() => { const ls = getFirmPrintConfig(firm, 'ledger').pageSize === 'A5' ? 'A5' : 'A4'; return `<button class="btn btn-success" id="stsWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="stsClose">Close</button><select id="stsPrintSize" style="width:auto;padding:6px 10px;"><option value="A4" ${ls === 'A4' ? 'selected' : ''}>A4 Portrait</option><option value="A5" ${ls === 'A5' ? 'selected' : ''}>A5 Portrait</option></select><button class="btn btn-primary" id="stsPrintBtn">Print</button>`; })(),
             onMount: (close) => {
               document.getElementById('stsClose').onclick = close;
               document.getElementById('stsLoadBtn').onclick = () => {
@@ -1182,9 +1370,7 @@ export async function renderLedgers(container, { user, firm }) {
                 shareOnWhatsApp('', msg);
               };
               document.getElementById('stsPrintBtn').onclick = () => {
-                document.body.classList.add('printing-modal');
-                window.print();
-                setTimeout(() => document.body.classList.remove('printing-modal'), 300);
+                printLedgerStatement(document.getElementById('stsPrintSize')?.value || 'A4');
               };
               document.querySelectorAll('.sts-del-btn').forEach(dbtn => {
                 dbtn.onclick = async () => {
@@ -1228,6 +1414,7 @@ export async function renderLedgers(container, { user, firm }) {
             <div class="card-subtitle">Auto-calculated from Aawak Entry (Driver Name &amp; Rent Total) minus Payments / Advances</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-secondary" id="printTransporterSummaryBtn">🖨 Print Summary</button>
             ${hasPerm(user, 'ledger_edit') ? `<button class="btn btn-secondary" id="editTrPayBtn">✎ Edit Payments</button>` : ''}
             <button class="btn btn-success" id="recTrPayBtn">+ Record Transporter Payment</button>
           </div>
@@ -1279,19 +1466,47 @@ export async function renderLedgers(container, { user, firm }) {
       renderTransporterLedger(body);
     };
 
+    document.getElementById('printTransporterSummaryBtn').onclick = () => {
+      const nonZero = ledgers.filter(r => Math.abs(Number(r.closing_balance) || 0) > 0.009);
+      const t = nonZero.reduce((a, r) => {
+        a.open += r.opening_balance; a.fr += r.total_freight; a.paid += r.total_paid; a.close += r.closing_balance;
+        return a;
+      }, { open: 0, fr: 0, paid: 0, close: 0 });
+      openLedgerSummaryPrintModal(
+        'Transporter Ledger Summary',
+        'Transporters with Non-Zero Closing Balance',
+        '<th>Transporter</th><th>Mobile</th><th>Vehicle</th><th class="num">Opening Bal</th><th class="num">Freight</th><th class="num">Paid</th><th class="num">Net Payable</th>',
+        nonZero.map(r => `<tr class="item-row"><td><strong>${esc(r.name)}</strong></td><td>${esc(r.mobile_no || '—')}</td><td>${esc(r.vehicle_no || '—')}</td><td class="num">${fmtNum(r.opening_balance, 2)}</td><td class="num">${fmtNum(r.total_freight, 2)}</td><td class="num">${fmtNum(r.total_paid, 2)}</td><td class="num"><strong>${fmtNum(r.closing_balance, 2)}</strong></td></tr>`).join(''),
+        `<td colspan="3" style="text-align:right;">TOTAL</td><td class="num">${fmtNum(t.open, 2)}</td><td class="num">${fmtNum(t.fr, 2)}</td><td class="num">${fmtNum(t.paid, 2)}</td><td class="num">${fmtNum(t.close, 2)}</td>`,
+        nonZero.length
+      );
+    };
+
     const editTrBtn = document.getElementById('editTrPayBtn');
     if (editTrBtn) {
       editTrBtn.onclick = async () => {
-        const { payments } = await api.get('/api/payments/transporters');
-        showModal({
-          title: 'Edit / Delete Transporter Payments',
-          wide: true,
-          bodyHtml: `
-            <div style="max-height:420px;overflow-y:auto;">
-              <table class="data-table">
-                <thead><tr><th>Date</th><th>Transporter</th><th>Type</th><th>Mode</th><th>Paid By</th><th class="num">Amount</th><th>Notes</th><th>Actions</th></tr></thead>
-                <tbody>
-                  ${payments.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No transporter payments recorded.</td></tr>` :
+        let fromDate = sevenDaysAgoISO();
+        let toDate = todayISO();
+        const openTrEditor = async () => {
+          const qs = new URLSearchParams();
+          if (fromDate) qs.set('fromDate', fromDate);
+          if (toDate) qs.set('toDate', toDate);
+          const { payments } = await api.get(`/api/payments/transporters?${qs.toString()}`);
+          showModal({
+            title: 'Edit / Delete Transporter Payments',
+            wide: true,
+            bodyHtml: `
+              <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;">
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">From Date</label><input type="date" id="tpFrom" value="${fromDate}"></div>
+                <div class="form-group" style="margin:0;"><label style="font-size:12px;">To Date</label><input type="date" id="tpTo" value="${toDate}"></div>
+                <button class="btn btn-primary btn-sm" id="tpFilterBtn">Filter</button>
+                <button class="btn btn-secondary btn-sm" id="tpAllBtn">Show All</button>
+              </div>
+              <div style="max-height:400px;overflow-y:auto;">
+                <table class="data-table">
+                  <thead><tr><th>Date</th><th>Transporter</th><th>Type</th><th>Mode</th><th>Paid By</th><th class="num">Amount</th><th>Notes</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    ${payments.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:20px;">No transporter payments recorded in selected date range.</td></tr>` :
                     payments.map((p, idx) => `
                       <tr>
                         <td>${fmtDate(p.payment_date)}</td>
@@ -1313,6 +1528,18 @@ export async function renderLedgers(container, { user, firm }) {
           `,
           footerHtml: `<button class="btn btn-secondary" id="tpListClose">Close</button>`,
           onMount: (close) => {
+            document.getElementById('tpFilterBtn').onclick = () => {
+              fromDate = document.getElementById('tpFrom').value;
+              toDate = document.getElementById('tpTo').value;
+              close();
+              openTrEditor();
+            };
+            document.getElementById('tpAllBtn').onclick = () => {
+              fromDate = '';
+              toDate = '';
+              close();
+              openTrEditor();
+            };
             document.getElementById('tpListClose').onclick = close;
             document.querySelectorAll('.tp-edit-row').forEach(eb => {
               eb.onclick = () => {
@@ -1374,6 +1601,8 @@ export async function renderLedgers(container, { user, firm }) {
             });
           },
         });
+        };
+        await openTrEditor();
       };
     }
 
@@ -1504,7 +1733,7 @@ export async function renderLedgers(container, { user, firm }) {
                 <div class="mandi-bill-footer"><span>${COMPANY_ATTRIBUTION}</span><span>Page # 1</span></div>
               </div>
             `,
-            footerHtml: `<button class="btn btn-success" id="trsWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="trsClose">Close</button><button class="btn btn-primary" id="trsPrintBtn">Print A4</button>`,
+            footerHtml: (() => { const ls = getFirmPrintConfig(firm, 'ledger').pageSize === 'A5' ? 'A5' : 'A4'; return `<button class="btn btn-success" id="trsWaBtn">💬 WhatsApp</button><button class="btn btn-secondary" id="trsClose">Close</button><select id="trsPrintSize" style="width:auto;padding:6px 10px;"><option value="A4" ${ls === 'A4' ? 'selected' : ''}>A4 Portrait</option><option value="A5" ${ls === 'A5' ? 'selected' : ''}>A5 Portrait</option></select><button class="btn btn-primary" id="trsPrintBtn">Print</button>`; })(),
             onMount: (close) => {
               document.getElementById('trsClose').onclick = close;
               document.getElementById('trsLoadBtn').onclick = () => {
@@ -1528,9 +1757,7 @@ export async function renderLedgers(container, { user, firm }) {
                 shareOnWhatsApp(stmt.transporter.mobile_no || '', msg);
               };
               document.getElementById('trsPrintBtn').onclick = () => {
-                document.body.classList.add('printing-modal');
-                window.print();
-                setTimeout(() => document.body.classList.remove('printing-modal'), 300);
+                printLedgerStatement(document.getElementById('trsPrintSize')?.value || 'A4');
               };
               document.querySelectorAll('.trs-edit-btn').forEach(ebtn => {
                 ebtn.onclick = async () => {

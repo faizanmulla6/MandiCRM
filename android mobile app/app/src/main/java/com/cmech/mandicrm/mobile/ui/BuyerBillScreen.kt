@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +12,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,8 +28,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +48,7 @@ import com.cmech.mandicrm.mobile.util.QtyExprEvaluator
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BuyerBillScreen(
     db: MandiDatabase,
@@ -58,6 +60,7 @@ fun BuyerBillScreen(
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
 
     val buyers = remember { db.getBuyers() }
     val farmers = remember { db.getFarmers() }
@@ -75,7 +78,7 @@ fun BuyerBillScreen(
     var bagsText by remember { mutableStateOf(initialDraft?.bagsText ?: "") }
     var qtyInput by remember { mutableStateOf(initialDraft?.qtyInput ?: "") }
     var unit by remember { mutableStateOf(initialDraft?.unit ?: "Kg") }
-    var rateDivisor by remember { mutableStateOf(initialDraft?.rateDivisor ?: 10) }
+    var rateDivisor by remember { mutableIntStateOf(initialDraft?.rateDivisor ?: 10) }
     var rateText by remember { mutableStateOf(initialDraft?.rateText ?: "") }
     var stockType by remember { mutableStateOf("fresh") } // "fresh" or "shillak"
 
@@ -86,6 +89,9 @@ fun BuyerBillScreen(
     val bagsBringIntoView = remember { BringIntoViewRequester() }
     val weightBringIntoView = remember { BringIntoViewRequester() }
     val rateBringIntoView = remember { BringIntoViewRequester() }
+    val farmerFocusRequester = remember { FocusRequester() }
+    val vegFocusRequester = remember { FocusRequester() }
+    val bagsFocusRequester = remember { FocusRequester() }
     val rateFocusRequester = remember { FocusRequester() }
 
     val itemsList = remember {
@@ -177,12 +183,15 @@ fun BuyerBillScreen(
         val bags = bagsText.toIntOrNull() ?: 0
         if (f.isEmpty()) {
             Toast.makeText(context, "Enter Farmer Name", Toast.LENGTH_SHORT).show()
+            farmerFocusRequester.requestFocus()
             return
         }
         if (v.isEmpty()) {
             Toast.makeText(context, "Enter Vegetable Name", Toast.LENGTH_SHORT).show()
+            vegFocusRequester.requestFocus()
             return
         }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         itemsList.add(
             BillItem(
                 slNo = itemsList.size + 1,
@@ -204,6 +213,8 @@ fun BuyerBillScreen(
         rateText = ""
         stockType = "fresh"
         weightKeypadOpen = false
+        keyboardController?.hide()
+        focusManager.clearFocus()
     }
 
     fun editExistingItem(idx: Int) {
@@ -230,6 +241,7 @@ fun BuyerBillScreen(
             return
         } else buyerName.trim().ifEmpty { "Cash Business" }
 
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         val saved = db.saveBill(
             buyerName = effBuyer,
             paymentMode = paymentMode,
@@ -246,6 +258,8 @@ fun BuyerBillScreen(
         onBillSaved()
     }
 
+    val isCash = paymentMode == "Cash"
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -255,10 +269,10 @@ fun BuyerBillScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("New Buyer Bill", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                            Text("New Buyer Bill", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                             if (currentDraft.hasAnyData) {
                                 Surface(
-                                    color = MandiColors.Emerald.copy(alpha = 0.28f),
+                                    color = MandiColors.EmeraldBright.copy(alpha = 0.25f),
                                     shape = RoundedCornerShape(999.dp)
                                 ) {
                                     Text(
@@ -271,7 +285,7 @@ fun BuyerBillScreen(
                                 }
                             }
                         }
-                        Text("Staff: $activeStaff", fontSize = 11.5.sp, color = Color(0xFFCBD5E1))
+                        Text("Staff: $activeStaff", fontSize = 12.sp, color = Color(0xFFDBEAFE))
                     }
                 },
                 navigationIcon = {
@@ -302,62 +316,86 @@ fun BuyerBillScreen(
                     }
                 )
             } else {
-                Surface(shadowElevation = 10.dp, color = Color.White) {
+                Surface(
+                    shadowElevation = 12.dp,
+                    color = Color.White
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        HorizontalDivider(color = MandiColors.Divider, thickness = 1.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        StatusBadge(
+                                            text = if (isCash) "CASH" else "KHATA",
+                                            containerColor = if (isCash) MandiColors.EmeraldSoft else MandiColors.AmberSoft,
+                                            contentColor = if (isCash) MandiColors.Emerald else MandiColors.Amber
+                                        )
+                                        Text(
+                                            "${itemsList.size} Item(s) • $totalBags Bag(s)",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = MandiColors.TextSub
+                                        )
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        buyerName.trim().ifEmpty { if (isCash) "Cash Business" else "Select Buyer" },
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MandiColors.Primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Text(
-                                    "${itemsList.size} Item(s) • $totalBags Bag(s)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = MandiColors.TextSub
-                                )
-                                Text(
-                                    buyerName.trim().ifEmpty { if (paymentMode == "Cash") "Cash Business" else "Select Buyer" },
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MandiColors.Primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    "₹ ${String.format(Locale.US, "%.2f", grandTotal)}",
+                                    style = tabularStyle(
+                                        TextStyle(
+                                            fontSize = 25.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MandiColors.Primary
+                                        )
+                                    )
                                 )
                             }
-                            Text(
-                                "₹ ${String.format(Locale.US, "%.2f", grandTotal)}",
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MandiColors.Primary
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { saveAndMaybePrint(false) },
-                                modifier = Modifier.weight(1f).height(50.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Primary)
-                            ) {
-                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("SAVE", fontWeight = FontWeight.Bold)
-                            }
-                            Button(
-                                onClick = { saveAndMaybePrint(true) },
-                                modifier = Modifier.weight(1.25f).height(50.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Emerald)
-                            ) {
-                                Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("SAVE & PRINT", fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { saveAndMaybePrint(false) },
+                                    modifier = Modifier.weight(1f).height(52.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Primary)
+                                ) {
+                                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("SAVE", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                }
+                                Button(
+                                    onClick = { saveAndMaybePrint(true) },
+                                    modifier = Modifier.weight(1.3f).height(52.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Emerald)
+                                ) {
+                                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("SAVE & PRINT", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                }
                             }
                         }
                     }
@@ -374,53 +412,62 @@ fun BuyerBillScreen(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Buyer & Payment Mode Card
+            // 1. Buyer & Payment Mode Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
-                shape = RoundedCornerShape(14.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = paymentMode == "Cash",
-                            onClick = { paymentMode = "Cash"; weightKeypadOpen = false },
-                            label = { Text("CASH BILL", fontWeight = FontWeight.ExtraBold) },
-                            leadingIcon = if (paymentMode == "Cash") { { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) } } else null,
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MandiColors.EmeraldSoft, selectedLabelColor = MandiColors.Emerald),
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilterChip(
-                            selected = paymentMode == "Khata",
-                            onClick = { paymentMode = "Khata"; weightKeypadOpen = false },
-                            label = { Text("KHATA (CREDIT)", fontWeight = FontWeight.ExtraBold) },
-                            leadingIcon = if (paymentMode == "Khata") { { Icon(Icons.Default.Check, null, modifier = Modifier.size(16.dp)) } } else null,
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MandiColors.AmberSoft, selectedLabelColor = MandiColors.Amber),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MandiSegmentedToggle(
+                        options = listOf(
+                            SegmentedOption(
+                                value = "Cash",
+                                label = "CASH BILL",
+                                activeContainerColor = MandiColors.EmeraldSoft,
+                                activeContentColor = MandiColors.Emerald
+                            ),
+                            SegmentedOption(
+                                value = "Khata",
+                                label = "KHATA (CREDIT)",
+                                activeContainerColor = MandiColors.AmberSoft,
+                                activeContentColor = MandiColors.Amber
+                            )
+                        ),
+                        selectedValue = paymentMode,
+                        onSelect = {
+                            paymentMode = it
+                            weightKeypadOpen = false
+                        },
+                        height = 48.dp
+                    )
                     AutoSuggestTextField(
                         value = buyerName,
                         onValueChange = { buyerName = it },
                         label = "Buyer Name",
+                        leadingIcon = Icons.Default.Storefront,
                         suggestions = buyers,
                         quickPicks = buyers.take(4),
-                        placeholder = if (paymentMode == "Cash") "Cash Business (optional)" else "Select or type buyer...",
-                        onFocused = { weightKeypadOpen = false }
+                        placeholder = if (isCash) "Cash Business (optional)" else "Select or type buyer...",
+                        onFocused = { weightKeypadOpen = false },
+                        onImeAction = { farmerFocusRequester.requestFocus() },
+                        onPick = { farmerFocusRequester.requestFocus() }
                     )
                 }
             }
 
-            // Added Items Card — Always shown ABOVE the Add Item card
+            // 2. Added Items Card — Always shown ABOVE the Add Item card
             AnimatedVisibility(visible = itemsList.isNotEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     border = BorderStroke(1.dp, MandiColors.Emerald.copy(alpha = 0.35f)),
-                    shape = RoundedCornerShape(14.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -429,9 +476,10 @@ fun BuyerBillScreen(
                             StatusBadge(
                                 text = "ADDED ITEMS (${itemsList.size})",
                                 containerColor = MandiColors.EmeraldSoft,
-                                contentColor = MandiColors.Emerald
+                                contentColor = MandiColors.Emerald,
+                                icon = Icons.Default.ShoppingBasket
                             )
-                            Text("Tap row to edit", fontSize = 11.sp, color = MandiColors.TextSub, fontWeight = FontWeight.Medium)
+                            Text("Tap row to edit", fontSize = 12.sp, color = MandiColors.TextSub, fontWeight = FontWeight.Bold)
                         }
                         HorizontalDivider(color = MandiColors.Divider)
                         itemsList.forEachIndexed { idx, it ->
@@ -449,8 +497,8 @@ fun BuyerBillScreen(
                                         val qtyPart = if (it.qty > 0.0) " • ${it.qty} ${it.unit}" else ""
                                         Text(
                                             "${idx + 1}. ${it.vegetableName} • ${it.bags}bg$qtyPart",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 14.5.sp,
                                             color = MandiColors.Text,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -466,115 +514,144 @@ fun BuyerBillScreen(
                                     }
                                     Text(
                                         "${it.farmerName}${if (it.qtyExpr.isNotEmpty()) " (${it.qtyExpr})" else ""} @ ₹${it.rate}",
-                                        fontSize = 12.sp,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
                                         color = MandiColors.TextSub
                                     )
                                 }
                                 Text(
                                     "₹${String.format(Locale.US, "%.2f", it.amount)}",
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 15.sp,
-                                    color = MandiColors.Primary
+                                    style = tabularStyle(
+                                        TextStyle(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 15.5.sp,
+                                            color = MandiColors.Primary
+                                        )
+                                    )
                                 )
-                                IconButton(onClick = { itemsList.removeAt(idx) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Remove", tint = MandiColors.Danger, modifier = Modifier.size(20.dp))
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        itemsList.removeAt(idx)
+                                    }
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Remove", tint = MandiColors.Danger, modifier = Modifier.size(22.dp))
                                 }
                             }
-                            if (idx < itemsList.lastIndex) Spacer(Modifier.height(2.dp))
                         }
                     }
                 }
             }
 
-            // Add Vegetable Item Card
+            // 3. Add Vegetable Item Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
-                shape = RoundedCornerShape(14.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("ADD VEGETABLE ITEM", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Primary)
-                        if (evalQty.netQty > 0.0 || rateVal > 0.0) {
-                            StatusBadge(
-                                text = "₹ ${String.format(Locale.US, "%.2f", previewAmt)}",
-                                containerColor = MandiColors.PrimarySoft,
-                                contentColor = MandiColors.Primary
-                            )
-                        }
-                    }
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MandiSectionHeader(
+                        title = "ADD VEGETABLE ITEM",
+                        icon = Icons.Default.AddShoppingCart,
+                        trailing = if (evalQty.netQty > 0.0 || rateVal > 0.0) {
+                            {
+                                StatusBadge(
+                                    text = "₹ ${String.format(Locale.US, "%.2f", previewAmt)}",
+                                    containerColor = MandiColors.PrimarySoft,
+                                    contentColor = MandiColors.Primary
+                                )
+                            }
+                        } else null
+                    )
 
                     AutoSuggestTextField(
                         value = farmerName,
                         onValueChange = { farmerName = it },
                         label = "Farmer Name",
+                        leadingIcon = Icons.Default.Agriculture,
+                        focusRequester = farmerFocusRequester,
                         suggestions = farmers,
                         quickPicks = farmers.take(4),
                         placeholder = "Select or type farmer...",
-                        onFocused = { weightKeypadOpen = false }
+                        onFocused = { weightKeypadOpen = false },
+                        onImeAction = { vegFocusRequester.requestFocus() },
+                        onPick = { vegFocusRequester.requestFocus() }
                     )
 
                     AutoSuggestTextField(
                         value = vegName,
                         onValueChange = { vegName = it },
                         label = "Vegetable Name",
+                        leadingIcon = Icons.Default.Eco,
+                        focusRequester = vegFocusRequester,
                         suggestions = vegNames,
                         quickPicks = vegNames.take(6),
                         placeholder = "Tomato, Onion, Potato...",
                         onFocused = { weightKeypadOpen = false },
+                        onImeAction = { bagsFocusRequester.requestFocus() },
                         onPick = { picked ->
                             val found = vegetables.firstOrNull { it.name.equals(picked, ignoreCase = true) }
                             if (found != null) {
                                 unit = found.unit
                                 rateDivisor = found.rateDivisor
                             }
+                            bagsFocusRequester.requestFocus()
                         }
                     )
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Stock:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MandiColors.TextSub)
-                        FilterChip(
-                            selected = stockType == "fresh",
-                            onClick = { stockType = "fresh"; weightKeypadOpen = false },
-                            label = { Text("Fresh (Today)", fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MandiColors.EmeraldSoft,
-                                selectedLabelColor = MandiColors.Emerald
-                            )
-                        )
-                        FilterChip(
-                            selected = stockType == "shillak",
-                            onClick = { stockType = "shillak"; weightKeypadOpen = false },
-                            label = { Text("Shillak (Old Stock)", fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MandiColors.AmberSoft,
-                                selectedLabelColor = MandiColors.Amber
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Stock Type", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.TextSub)
+                        MandiSegmentedToggle(
+                            options = listOf(
+                                SegmentedOption(
+                                    value = "fresh",
+                                    label = "Fresh (Today)",
+                                    activeContainerColor = MandiColors.EmeraldSoft,
+                                    activeContentColor = MandiColors.Emerald
+                                ),
+                                SegmentedOption(
+                                    value = "shillak",
+                                    label = "Shillak (Old Stock)",
+                                    activeContainerColor = MandiColors.AmberSoft,
+                                    activeContentColor = MandiColors.Amber
+                                )
+                            ),
+                            selectedValue = stockType,
+                            onSelect = {
+                                stockType = it
+                                weightKeypadOpen = false
+                            },
+                            height = 44.dp
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                         OutlinedTextField(
                             value = bagsText,
                             onValueChange = { bagsText = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Bags") },
-                            textStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
+                            label = { Text("Bags", fontWeight = FontWeight.Bold) },
+                            textStyle = tabularStyle(TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text)),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(
+                                onNext = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                    weightKeypadOpen = true
+                                    scope.launch { weightBringIntoView.bringIntoView() }
+                                }
+                            ),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MandiColors.Primary,
-                                unfocusedBorderColor = MandiColors.Border
+                                unfocusedBorderColor = MandiColors.Border,
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
                             ),
                             modifier = Modifier
-                                .weight(0.35f)
+                                .weight(0.36f)
+                                .focusRequester(bagsFocusRequester)
                                 .bringIntoViewRequester(bagsBringIntoView)
                                 .onFocusChanged { st ->
                                     if (st.isFocused) {
@@ -584,13 +661,14 @@ fun BuyerBillScreen(
                                 }
                         )
 
-                        // Custom-keypad Weight/Qty Box (no pretext inside cell)
+                        // Custom-keypad Weight/Qty Box (no pretext inside cell; optional)
                         Box(
                             modifier = Modifier
-                                .weight(0.65f)
+                                .weight(0.64f)
                                 .bringIntoViewRequester(weightBringIntoView)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     focusManager.clearFocus()
                                     keyboardController?.hide()
                                     weightKeypadOpen = true
@@ -602,12 +680,12 @@ fun BuyerBillScreen(
                                 onValueChange = {},
                                 readOnly = true,
                                 enabled = false,
-                                label = { Text("Weight / Qty") },
-                                textStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
+                                label = { Text("Weight / Qty", fontWeight = FontWeight.Bold) },
+                                textStyle = tabularStyle(TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text)),
                                 trailingIcon = {
                                     if (qtyInput.isNotEmpty()) {
                                         IconButton(onClick = { qtyInput = "" }) {
-                                            Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MandiColors.Danger, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MandiColors.Danger, modifier = Modifier.size(20.dp))
                                         }
                                     } else {
                                         Icon(Icons.Default.Calculate, contentDescription = "Keypad", tint = MandiColors.Primary)
@@ -617,7 +695,7 @@ fun BuyerBillScreen(
                                     disabledTextColor = MandiColors.Text,
                                     disabledBorderColor = if (weightKeypadOpen) MandiColors.Primary else MandiColors.Border,
                                     disabledLabelColor = if (weightKeypadOpen) MandiColors.Primary else MandiColors.TextSub,
-                                    disabledContainerColor = if (weightKeypadOpen) Color(0xFFF0F7FF) else Color.White
+                                    disabledContainerColor = if (weightKeypadOpen) MandiColors.PrimarySoft.copy(alpha = 0.35f) else Color.White
                                 ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
@@ -627,14 +705,24 @@ fun BuyerBillScreen(
                     }
 
                     if (evalQty.expr.isNotEmpty() || evalQty.netQty > 0) {
-                        Surface(color = MandiColors.EmeraldSoft, shape = RoundedCornerShape(8.dp)) {
-                            Text(
-                                text = "Net Weight / Qty: ${String.format(Locale.US, "%.2f", evalQty.netQty)} $unit",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MandiColors.Emerald,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
+                        Surface(
+                            color = MandiColors.EmeraldSoft,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Net Weight / Qty", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MandiColors.Emerald)
+                                Text(
+                                    text = "${String.format(Locale.US, "%.2f", evalQty.netQty)} $unit",
+                                    style = tabularStyle(
+                                        TextStyle(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Emerald)
+                                    )
+                                )
+                            }
                         }
                     }
 
@@ -644,15 +732,30 @@ fun BuyerBillScreen(
                             val clean = s.filter { ch -> ch.isDigit() || ch == '.' }
                             if (clean.count { it == '.' } <= 1) rateText = clean
                         },
-                        label = { Text(if (rateDivisor == 10) "Buyer Rate / 10Kg (B.Rate ₹)" else "Buyer Rate / Unit (B.Rate ₹)") },
+                        label = {
+                            Text(
+                                if (rateDivisor == 10) "Buyer Rate / 10Kg (B.Rate ₹)" else "Buyer Rate / Unit (B.Rate ₹)",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
                         placeholder = { Text("Enter B.Rate") },
-                        textStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
+                        trailingIcon = {
+                            if (rateText.isNotEmpty()) {
+                                IconButton(onClick = { rateText = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MandiColors.TextSub, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
+                        textStyle = tabularStyle(TextStyle(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text)),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { addItem() }),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MandiColors.Primary,
-                            unfocusedBorderColor = MandiColors.Border
+                            unfocusedBorderColor = MandiColors.Border,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -666,40 +769,33 @@ fun BuyerBillScreen(
                             }
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Rate Unit:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MandiColors.TextSub)
-                        FilterChip(
-                            selected = rateDivisor == 10,
-                            onClick = { unit = "Kg"; rateDivisor = 10 },
-                            label = { Text("Per 10Kg", fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MandiColors.PrimarySoft,
-                                selectedLabelColor = MandiColors.Primary
-                            )
-                        )
-                        FilterChip(
-                            selected = rateDivisor == 1,
-                            onClick = { unit = "Qty"; rateDivisor = 1 },
-                            label = { Text("Per 1 Qty/Kg", fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MandiColors.PrimarySoft,
-                                selectedLabelColor = MandiColors.Primary
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Rate Unit", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.TextSub)
+                        MandiSegmentedToggle(
+                            options = listOf(
+                                SegmentedOption(10, "Per 10Kg"),
+                                SegmentedOption(1, "Per 1 Qty/Kg")
+                            ),
+                            selectedValue = rateDivisor,
+                            onSelect = { div ->
+                                rateDivisor = div
+                                unit = if (div == 10) "Kg" else "Qty"
+                            },
+                            height = 44.dp
                         )
                     }
 
                     Button(
                         onClick = { addItem() },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Primary)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = "ADD ITEM • ₹${String.format(Locale.US, "%.2f", previewAmt)}",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp
+                            style = tabularStyle(TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 16.sp))
                         )
                     }
                 }
@@ -785,41 +881,49 @@ private fun CustomWeightKeypad(
     onKey: (String) -> Unit,
     onDone: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Surface(
-        shadowElevation = 12.dp,
-        color = Color(0xFFF8FAFC)
+        shadowElevation = 14.dp,
+        color = MandiColors.KeypadBg
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .border(width = 1.dp, color = MandiColors.Border)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // High-contrast expression + live net readout bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White, RoundedCornerShape(10.dp))
-                    .border(1.5.dp, MandiColors.Primary, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .background(Color.White, RoundedCornerShape(12.dp))
+                    .border(2.dp, MandiColors.Primary, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = qtyInput,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MandiColors.Text,
+                    style = tabularStyle(
+                        TextStyle(fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (qtyInput.isNotEmpty() || netQty > 0.0) {
-                    Text(
-                        text = "= ${String.format(Locale.US, "%.2f", netQty)} $unit",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MandiColors.Emerald
-                    )
+                    Spacer(Modifier.width(8.dp))
+                    Surface(color = MandiColors.EmeraldSoft, shape = RoundedCornerShape(8.dp)) {
+                        Text(
+                            text = "= ${String.format(Locale.US, "%.2f", netQty)} $unit",
+                            style = tabularStyle(
+                                TextStyle(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Emerald)
+                            ),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -832,7 +936,7 @@ private fun CustomWeightKeypad(
             rows.forEach { rowKeys ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowKeys.forEach { k ->
                         val isOp = k == "+" || k == "×"
@@ -851,25 +955,33 @@ private fun CustomWeightKeypad(
                         }
                         Surface(
                             color = bg,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             shadowElevation = 1.dp,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable {
+                                    haptic.performHapticFeedback(
+                                        if (isDone) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                                    )
                                     if (isDone) onDone() else onKey(k)
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 when (k) {
-                                    "DEL" -> Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Backspace", tint = fg)
+                                    "DEL" -> Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Backspace", tint = fg, modifier = Modifier.size(22.dp))
                                     "DONE" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Check, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("DONE", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = fg)
+                                        Text("DONE", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = fg)
                                     }
-                                    else -> Text(k, fontSize = if (isOp) 22.sp else 19.sp, fontWeight = FontWeight.Bold, color = fg)
+                                    else -> Text(
+                                        k,
+                                        style = tabularStyle(
+                                            TextStyle(fontSize = if (isOp) 24.sp else 21.sp, fontWeight = FontWeight.ExtraBold, color = fg)
+                                        )
+                                    )
                                 }
                             }
                         }

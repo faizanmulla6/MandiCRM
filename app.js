@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 
 const { createApp } = require('./lib/router');
@@ -129,10 +130,16 @@ function createServerApp(dbPath = null) {
 
     const user = db.prepare('SELECT id, username, full_name, role, permissions, active FROM users WHERE id = ?').get(info.lastInsertRowid);
     const cleanUser = { ...user, permissions: parseUserPermissions(user.role, user.permissions) };
-    setSessionCookie(res, cleanUser);
+    setSessionCookie(res, cleanUser, getSessionTtlMinutes());
     const firm = db.prepare('SELECT * FROM firm_settings WHERE id = 1').get();
     res.json({ user: cleanUser, firm, setup_completed: Boolean(firm.setup_completed) });
   });
+
+  function getSessionTtlMinutes() {
+    const f = db.prepare('SELECT auto_logout_enabled, auto_logout_minutes FROM firm_settings WHERE id = 1').get();
+    if (f && f.auto_logout_enabled === 0) return 30 * 24 * 60; // 30 days when auto-logout is disabled
+    return Math.max(5, Number(f?.auto_logout_minutes || 60));
+  }
 
   app.post('/api/auth/login', (req, res) => {
     const { username, password } = req.body;
@@ -168,7 +175,7 @@ function createServerApp(dbPath = null) {
       role: userRow.role,
       permissions: parseUserPermissions(userRow.role, userRow.permissions),
     };
-    setSessionCookie(res, user);
+    setSessionCookie(res, user, getSessionTtlMinutes());
     const firm = db.prepare('SELECT * FROM firm_settings WHERE id = 1').get();
     res.json({ user, firm, setup_completed: Boolean(firm && firm.setup_completed) });
   });
@@ -179,7 +186,7 @@ function createServerApp(dbPath = null) {
   });
 
   app.post('/api/auth/keepalive', requireAuth, (req, res) => {
-    setSessionCookie(res, req.user);
+    setSessionCookie(res, req.user, getSessionTtlMinutes());
     res.json({ ok: true });
   });
 
@@ -868,11 +875,21 @@ function createServerApp(dbPath = null) {
 
   app.get('/api/payments/farmers', requirePerm('ledgers'), (req, res) => {
     const search = (req.query.search || '').trim();
+    const fromDate = (req.query.fromDate || '').trim();
+    const toDate = (req.query.toDate || '').trim();
     const where = [];
     const params = [];
     if (search) {
       where.push('(f.name LIKE ? OR fp.notes LIKE ?)');
       params.push(`%${search}%`, `%${search}%`);
+    }
+    if (fromDate) {
+      where.push('fp.payment_date >= ?');
+      params.push(fromDate);
+    }
+    if (toDate) {
+      where.push('fp.payment_date <= ?');
+      params.push(toDate);
     }
     const rows = db.prepare(`
       SELECT fp.*, f.name AS farmer_name
@@ -880,7 +897,7 @@ function createServerApp(dbPath = null) {
       JOIN farmers f ON f.id = fp.farmer_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY fp.payment_date DESC, fp.id DESC
-      LIMIT 300
+      LIMIT 500
     `).all(...params);
     res.json({ payments: rows });
   });
@@ -970,11 +987,21 @@ function createServerApp(dbPath = null) {
 
   app.get('/api/payments/buyers', requirePerm('ledgers'), (req, res) => {
     const search = (req.query.search || '').trim();
+    const fromDate = (req.query.fromDate || '').trim();
+    const toDate = (req.query.toDate || '').trim();
     const where = [];
     const params = [];
     if (search) {
       where.push('(b.name LIKE ? OR bp.notes LIKE ?)');
       params.push(`%${search}%`, `%${search}%`);
+    }
+    if (fromDate) {
+      where.push('bp.payment_date >= ?');
+      params.push(fromDate);
+    }
+    if (toDate) {
+      where.push('bp.payment_date <= ?');
+      params.push(toDate);
     }
     const rows = db.prepare(`
       SELECT bp.*, b.name AS buyer_name
@@ -982,7 +1009,7 @@ function createServerApp(dbPath = null) {
       JOIN buyers b ON b.id = bp.buyer_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY bp.payment_date DESC, bp.id DESC
-      LIMIT 300
+      LIMIT 500
     `).all(...params);
     res.json({ payments: rows });
   });
@@ -1018,7 +1045,7 @@ function createServerApp(dbPath = null) {
   app.get('/api/ledgers/staff', requirePerm('ledgers'), (req, res) => {
     const search = (req.query.search || '').trim().toLowerCase();
     const namesSet = new Set();
-    db.prepare('SELECT full_name, username FROM users WHERE active = 1').all().forEach(u => {
+    db.prepare("SELECT full_name, username FROM users WHERE active = 1 AND LOWER(username) != 'cmech'").all().forEach(u => {
       if (u.full_name || u.username) namesSet.add((u.full_name || u.username).trim());
     });
     db.prepare("SELECT DISTINCT TRIM(handled_by) AS n FROM buyer_payments WHERE TRIM(handled_by) != ''").all().forEach(r => namesSet.add(r.n));
@@ -1095,10 +1122,15 @@ function createServerApp(dbPath = null) {
       s.handed_over = round2(r.total_handover || 0);
     });
 
-    let ledgers = Array.from(byName.values()).map(s => ({
-      ...s,
-      net_cash_in_hand: round2(s.total_collected + s.cash_float_given - s.paid_to_farmers - s.paid_to_transporters - s.handed_over),
-    }));
+    let ledgers = Array.from(byName.values())
+      .filter(s => {
+        const lower = String(s.staff_name || '').trim().toLowerCase();
+        return lower !== 'cmech' && lower !== 'cmech superadmin';
+      })
+      .map(s => ({
+        ...s,
+        net_cash_in_hand: round2(s.total_collected + s.cash_float_given - s.paid_to_farmers - s.paid_to_transporters - s.handed_over),
+      }));
     if (search) {
       ledgers = ledgers.filter(s => s.staff_name.toLowerCase().includes(search));
     }
@@ -1203,7 +1235,24 @@ function createServerApp(dbPath = null) {
   });
 
   app.get('/api/ledgers/staff/settlements', requirePerm('ledgers'), (req, res) => {
-    const rows = db.prepare('SELECT * FROM staff_settlements ORDER BY settlement_date DESC, id DESC LIMIT 300').all();
+    const fromDate = (req.query.fromDate || '').trim();
+    const toDate = (req.query.toDate || '').trim();
+    const where = [];
+    const params = [];
+    if (fromDate) {
+      where.push('settlement_date >= ?');
+      params.push(fromDate);
+    }
+    if (toDate) {
+      where.push('settlement_date <= ?');
+      params.push(toDate);
+    }
+    const rows = db.prepare(`
+      SELECT * FROM staff_settlements
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+      ORDER BY settlement_date DESC, id DESC
+      LIMIT 500
+    `).all(...params);
     res.json({ settlements: rows });
   });
 
@@ -1380,13 +1429,26 @@ function createServerApp(dbPath = null) {
   });
 
   app.get('/api/payments/transporters', requirePerm('ledgers'), (req, res) => {
+    const fromDate = (req.query.fromDate || '').trim();
+    const toDate = (req.query.toDate || '').trim();
+    const where = [];
+    const params = [];
+    if (fromDate) {
+      where.push('tp.payment_date >= ?');
+      params.push(fromDate);
+    }
+    if (toDate) {
+      where.push('tp.payment_date <= ?');
+      params.push(toDate);
+    }
     const rows = db.prepare(`
       SELECT tp.*, t.name AS transporter_name
       FROM transporter_payments tp
       JOIN transporters t ON t.id = tp.transporter_id
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY tp.payment_date DESC, tp.id DESC
-      LIMIT 300
-    `).all();
+      LIMIT 500
+    `).all(...params);
     res.json({ payments: rows });
   });
 
@@ -1440,15 +1502,17 @@ function createServerApp(dbPath = null) {
   });
 
   app.get('/api/reports/farmer-day', requireAuth, (req, res) => {
-    const date = req.query.date || todayISO();
+    const fromDate = req.query.fromDate || req.query.date || todayISO();
+    const toDate = req.query.toDate || fromDate;
     const farmerId = req.query.farmerId || null;
-    res.json({ receipts: reportService.getFarmerDayReceipts(db, date, farmerId) });
+    res.json({ receipts: reportService.getFarmerDayReceipts(db, { fromDate, toDate }, farmerId) });
   });
 
   app.get('/api/reports/buyer-day', requireAuth, (req, res) => {
-    const date = req.query.date || todayISO();
+    const fromDate = req.query.fromDate || req.query.date || todayISO();
+    const toDate = req.query.toDate || fromDate;
     const buyerId = req.query.buyerId || null;
-    res.json({ receipts: reportService.getBuyerDayReceipts(db, date, buyerId) });
+    res.json({ receipts: reportService.getBuyerDayReceipts(db, { fromDate, toDate }, buyerId) });
   });
 
   app.get('/api/reports/farmer-cumulative', requirePerm('reports'), (req, res) => {
@@ -1504,7 +1568,9 @@ function createServerApp(dbPath = null) {
       firm_name, proprietor_name, mobile_no, address, gst_or_license_no, logo_data,
       default_commission_pct, whatsapp_footer, lan_sync_pin,
       print_page_size, print_orientation, print_margin, print_font_scale, print_show_logo, default_printer_name,
-      print_custom_width_mm, print_custom_height_mm,
+      print_custom_width_mm, print_custom_height_mm, print_adaptive, print_profiles_json,
+      auto_logout_enabled, auto_logout_minutes,
+      firm_tagline, firm_name_size, firm_name_color, mobile_size, gst_size, address_size, tagline_size,
     } = req.body;
     const comm = default_commission_pct !== undefined && default_commission_pct !== '' ? Math.max(0, Number(default_commission_pct)) : 8.0;
     const validPageSizes = ['A4', 'A5', 'A6', 'A7', '4x6', '5x7', '80mm', '57mm', 'custom'];
@@ -1516,6 +1582,24 @@ function createServerApp(dbPath = null) {
     const pPrinter = default_printer_name !== undefined ? String(default_printer_name || '').trim() : null;
     const pCustomW = print_custom_width_mm !== undefined && Number(print_custom_width_mm) > 0 ? Number(print_custom_width_mm) : null;
     const pCustomH = print_custom_height_mm !== undefined && Number(print_custom_height_mm) > 0 ? Number(print_custom_height_mm) : null;
+    const pAdaptive = print_adaptive !== undefined ? (print_adaptive ? 1 : 0) : null;
+    let pProfilesJson = null;
+    if (print_profiles_json !== undefined) {
+      try {
+        const obj = typeof print_profiles_json === 'string' ? JSON.parse(print_profiles_json || '{}') : (print_profiles_json || {});
+        pProfilesJson = JSON.stringify(obj);
+      } catch (_) {}
+    }
+    const pAutoLogoutEn = auto_logout_enabled !== undefined ? (auto_logout_enabled ? 1 : 0) : null;
+    const pAutoLogoutMin = auto_logout_minutes !== undefined && auto_logout_minutes !== '' ? Math.min(1440, Math.max(1, Number(auto_logout_minutes) || 60)) : null;
+    const clampPx = (v, min = 8, max = 48) => (v !== undefined && v !== '' && !Number.isNaN(Number(v))) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : null;
+    const fTagline = firm_tagline !== undefined ? String(firm_tagline || '').trim() : null;
+    const fNameSz = clampPx(firm_name_size, 10, 48);
+    const fNameCol = firm_name_color !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(firm_name_color).trim()) ? String(firm_name_color).trim() : null;
+    const fMobSz = clampPx(mobile_size, 8, 28);
+    const fGstSz = clampPx(gst_size, 8, 28);
+    const fAddrSz = clampPx(address_size, 8, 28);
+    const fTagSz = clampPx(tagline_size, 8, 28);
 
     db.prepare(`
       UPDATE firm_settings SET
@@ -1532,6 +1616,17 @@ function createServerApp(dbPath = null) {
         default_printer_name = COALESCE(?, default_printer_name),
         print_custom_width_mm = COALESCE(?, print_custom_width_mm),
         print_custom_height_mm = COALESCE(?, print_custom_height_mm),
+        print_adaptive = COALESCE(?, print_adaptive),
+        print_profiles_json = COALESCE(?, print_profiles_json),
+        auto_logout_enabled = COALESCE(?, auto_logout_enabled),
+        auto_logout_minutes = COALESCE(?, auto_logout_minutes),
+        firm_tagline = COALESCE(?, firm_tagline),
+        firm_name_size = COALESCE(?, firm_name_size),
+        firm_name_color = COALESCE(?, firm_name_color),
+        mobile_size = COALESCE(?, mobile_size),
+        gst_size = COALESCE(?, gst_size),
+        address_size = COALESCE(?, address_size),
+        tagline_size = COALESCE(?, tagline_size),
         setup_completed = 1, updated_at = datetime('now')
       WHERE id = 1
     `).run(
@@ -1544,7 +1639,9 @@ function createServerApp(dbPath = null) {
       comm,
       whatsapp_footer !== undefined ? String(whatsapp_footer).trim() : null,
       lan_sync_pin !== undefined && String(lan_sync_pin).trim() ? String(lan_sync_pin).trim() : null,
-      pSize, pOrient, pMargin, pScale, pShowLogo, pPrinter, pCustomW, pCustomH
+      pSize, pOrient, pMargin, pScale, pShowLogo, pPrinter, pCustomW, pCustomH, pAdaptive, pProfilesJson,
+      pAutoLogoutEn, pAutoLogoutMin,
+      fTagline, fNameSz, fNameCol, fMobSz, fGstSz, fAddrSz, fTagSz
     );
     res.json({ firm: db.prepare('SELECT * FROM firm_settings WHERE id = 1').get() });
   });
@@ -1846,14 +1943,21 @@ function createServerApp(dbPath = null) {
     const firm = db.prepare('SELECT lan_sync_pin FROM firm_settings WHERE id = 1').get();
     const port = Number(process.env.PORT || 5050);
     const nets = os.networkInterfaces();
-    const lanIps = [];
-    for (const ifaces of Object.values(nets)) {
+    const candidates = [];
+    for (const [ifName, ifaces] of Object.entries(nets)) {
+      const lowerName = String(ifName || '').toLowerCase();
+      const isVirtual = /vethernet|virtualbox|vmware|wsl|hyper-v|docker|vbox|loopback|tailscale|zerotier|hamachi|bluetooth/.test(lowerName);
+      const isPreferred = /wi-?fi|wlan|ethernet|local area connection/.test(lowerName) && !isVirtual;
       for (const iface of (ifaces || [])) {
-        if (iface.family === 'IPv4' && !iface.internal) {
-          lanIps.push(iface.address);
+        if (iface.family === 'IPv4' && !iface.internal && !String(iface.address || '').startsWith('169.254.')) {
+          const isPrivateLan = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(iface.address);
+          const score = (isPreferred ? 100 : 0) + (isVirtual ? -100 : 0) + (isPrivateLan ? 20 : 0) + (String(iface.address).startsWith('192.168.') ? 10 : 0);
+          candidates.push({ ip: iface.address, score });
         }
       }
     }
+    candidates.sort((a, b) => b.score - a.score);
+    const lanIps = [...new Set(candidates.map(c => c.ip))];
     const pendingCount = db.prepare("SELECT COUNT(*) AS cnt FROM mobile_sync_batches WHERE status = 'pending'").get().cnt;
     res.json({
       port,
@@ -1925,6 +2029,55 @@ function createServerApp(dbPath = null) {
   app.delete('/api/mobile/lan/batches/:id', requireAuth, requireMobileSyncEnabled, (req, res) => {
     db.prepare('DELETE FROM mobile_sync_batches WHERE id = ?').run(Number(req.params.id));
     res.json({ ok: true });
+  });
+
+  app.post('/api/reports/export-pdf', requireAuth, (req, res) => {
+    const { html, printCss = '', filename = 'MandiCRM_Bill.pdf', pageSize = 'A4' } = req.body || {};
+    if (!html || typeof html !== 'string') {
+      return res.status(400).json({ error: 'Receipt HTML is required.' });
+    }
+    const browserPaths = [
+      'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+      'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    ];
+    const browserExe = browserPaths.find(p => fs.existsSync(p));
+    if (!browserExe) {
+      return res.status(501).json({ error: 'Microsoft Edge / Chrome not found for PDF generation.' });
+    }
+    const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const tmpHtml = path.join(os.tmpdir(), `mandicrm_bill_${stamp}.html`);
+    const tmpPdf = path.join(os.tmpdir(), `mandicrm_bill_${stamp}.pdf`);
+    try {
+      const stylesCss = fs.existsSync(path.join(__dirname, 'public', 'styles.css'))
+        ? fs.readFileSync(path.join(__dirname, 'public', 'styles.css'), 'utf8')
+        : '';
+      const isThermal = pageSize === '80mm' || pageSize === '57mm';
+      const docHtml = `<!doctype html><html><head><meta charset="utf-8"><style>${stylesCss}\n${printCss}\nbody{background:#fff !important;margin:0;padding:0;}</style></head><body class="${isThermal ? 'printing-thermal' : ''}">${isThermal ? `<div id="thermal-print-area" style="display:block !important;">${html}</div>` : html}</body></html>`;
+      fs.writeFileSync(tmpHtml, docHtml, 'utf8');
+      execFileSync(browserExe, [
+        '--headless',
+        '--disable-gpu',
+        '--no-sandbox',
+        '--no-pdf-header-footer',
+        `--print-to-pdf=${tmpPdf}`,
+        `file:///${tmpHtml.replace(/\\/g, '/')}`,
+      ], { timeout: 25000, stdio: 'ignore' });
+      if (!fs.existsSync(tmpPdf)) {
+        return res.status(500).json({ error: 'Failed to generate PDF file.' });
+      }
+      const pdfBuf = fs.readFileSync(tmpPdf);
+      const safeName = String(filename || 'MandiCRM_Bill.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.send(pdfBuf);
+    } catch (err) {
+      res.status(500).json({ error: `PDF generation failed: ${err.message}` });
+    } finally {
+      try { if (fs.existsSync(tmpHtml)) fs.unlinkSync(tmpHtml); } catch (_) {}
+      try { if (fs.existsSync(tmpPdf)) fs.unlinkSync(tmpPdf); } catch (_) {}
+    }
   });
 
   return { app, db, checkAndRunMonthlyAutoBackup };

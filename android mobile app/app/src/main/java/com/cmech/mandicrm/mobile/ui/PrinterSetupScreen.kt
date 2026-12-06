@@ -11,13 +11,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -71,59 +74,93 @@ fun PrinterSetupScreen(
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
-                shape = RoundedCornerShape(14.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("BLUETOOTH THERMAL PRINTER", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Primary)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MandiSectionHeader(
+                        title = "BLUETOOTH THERMAL PRINTER",
+                        icon = Icons.Default.Bluetooth
+                    )
+
+                    Surface(
+                        color = if (settings.printerMac.isNotBlank()) MandiColors.EmeraldSoft else MandiColors.AmberSoft,
+                        border = BorderStroke(
+                            1.dp,
+                            if (settings.printerMac.isNotBlank()) MandiColors.Emerald.copy(alpha = 0.25f) else MandiColors.Amber.copy(alpha = 0.25f)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "Thermal Printer Status",
-                                fontSize = 12.sp,
-                                color = MandiColors.TextSub,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (settings.printerMac.isNotBlank()) {
-                                    "Connected: ${settings.printerName.ifBlank { settings.printerMac }}"
-                                } else {
-                                    "Not Configured — Uses 80mm Thermal PDF"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = if (settings.printerMac.isNotBlank()) MandiColors.Emerald else MandiColors.Amber
-                            )
-                        }
-                        if (settings.printerMac.isNotBlank()) {
-                            TextButton(onClick = {
-                                val updated = settings.copy(printerName = "", printerMac = "")
-                                db.saveSettings(updated)
-                                settings = updated
-                                Toast.makeText(context, "Cleared printer — will use Thermal PDF", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Text("Clear", color = MandiColors.Danger, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Thermal Printer Status",
+                                    fontSize = 12.sp,
+                                    color = MandiColors.TextSub,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (settings.printerMac.isNotBlank()) {
+                                        "Connected (${settings.printerPaperWidth}): ${settings.printerName.ifBlank { settings.printerMac }}"
+                                    } else {
+                                        "Not Configured — Uses ${settings.printerPaperWidth} Thermal PDF"
+                                    },
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.5.sp,
+                                    color = if (settings.printerMac.isNotBlank()) MandiColors.Emerald else MandiColors.Amber
+                                )
+                            }
+                            if (settings.printerMac.isNotBlank()) {
+                                TextButton(onClick = {
+                                    val updated = settings.copy(printerName = "", printerMac = "")
+                                    db.saveSettings(updated)
+                                    settings = updated
+                                    Toast.makeText(context, "Cleared printer — will use Thermal PDF", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Text("Clear", color = MandiColors.Danger, fontWeight = FontWeight.ExtraBold)
+                                }
                             }
                         }
                     }
 
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Thermal Paper Roll Width", fontSize = 12.5.sp, color = MandiColors.TextSub, fontWeight = FontWeight.ExtraBold)
+                        MandiSegmentedToggle(
+                            options = listOf(
+                                SegmentedOption("80mm", "80mm (3 inch)"),
+                                SegmentedOption("57mm", "57mm (2 inch)")
+                            ),
+                            selectedValue = settings.printerPaperWidth,
+                            onSelect = { code ->
+                                val updated = settings.copy(printerPaperWidth = code)
+                                db.saveSettings(updated)
+                                settings = updated
+                                Toast.makeText(context, "Paper width set to $code", Toast.LENGTH_SHORT).show()
+                            },
+                            height = 46.dp
+                        )
+                    }
+
                     OutlinedButton(
                         onClick = { pairedDevices = BluetoothThermalPrinter.getPairedDevices(context) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MandiColors.Border),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.Default.Bluetooth, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Refresh Paired Bluetooth Printers", fontWeight = FontWeight.Bold)
+                        Text("Refresh Paired Bluetooth Printers", fontWeight = FontWeight.ExtraBold)
                     }
 
                     if (pairedDevices.isEmpty()) {
                         Text(
-                            "No paired Bluetooth devices found. Pair your thermal printer in Android Bluetooth settings, or use 80mm Thermal PDF preview below.",
-                            fontSize = 12.sp,
+                            "No paired Bluetooth devices found. Pair your thermal printer in Android Bluetooth settings, or use ${settings.printerPaperWidth} Thermal PDF preview below.",
+                            fontSize = 12.5.sp,
                             color = MandiColors.TextSub
                         )
                     } else {
@@ -137,14 +174,22 @@ fun PrinterSetupScreen(
                                     Toast.makeText(context, "Selected $name", Toast.LENGTH_SHORT).show()
                                 },
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (isSelected) MandiColors.EmeraldSoft else Color.Transparent
+                                    containerColor = if (isSelected) MandiColors.EmeraldSoft else Color.White
                                 ),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                border = BorderStroke(
+                                    if (isSelected) 1.5.dp else 1.dp,
+                                    if (isSelected) MandiColors.Emerald else MandiColors.Border
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
+                                if (isSelected) {
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MandiColors.Emerald, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
                                 Text(
-                                    text = if (isSelected) "✓ $name ($mac)" else "$name ($mac)",
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    text = "$name ($mac)",
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                     color = if (isSelected) MandiColors.Emerald else MandiColors.Primary
                                 )
                             }
@@ -157,15 +202,15 @@ fun PrinterSetupScreen(
                             res.onSuccess { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
                             res.onFailure { Toast.makeText(context, it.message ?: "Test print failed", Toast.LENGTH_LONG).show() }
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MandiColors.Emerald),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
                         Icon(Icons.Default.Print, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (settings.printerMac.isNotBlank()) "TEST THERMAL PRINT" else "PREVIEW 80mm THERMAL PDF",
-                            fontWeight = FontWeight.Bold
+                            text = if (settings.printerMac.isNotBlank()) "TEST THERMAL PRINT (${settings.printerPaperWidth})" else "PREVIEW ${settings.printerPaperWidth} THERMAL PDF",
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
@@ -175,24 +220,38 @@ fun PrinterSetupScreen(
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, MandiColors.Divider),
-                shape = RoundedCornerShape(14.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("RECEIPT HEADER & PRINT COMMISSION", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Primary)
+                    MandiSectionHeader(
+                        title = "RECEIPT HEADER & PRINT COMMISSION",
+                        icon = Icons.Default.Receipt
+                    )
                     OutlinedTextField(
                         value = shopName,
                         onValueChange = { shopName = it },
-                        label = { Text("Print Header Name") },
+                        label = { Text("Print Header Name", fontWeight = FontWeight.SemiBold) },
+                        textStyle = TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MandiColors.Primary,
+                            unfocusedBorderColor = MandiColors.Border
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = shopMobile,
                         onValueChange = { shopMobile = it },
-                        label = { Text("Print Phone No.") },
+                        label = { Text("Print Phone No.", fontWeight = FontWeight.SemiBold) },
+                        textStyle = tabularStyle(TextStyle(fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = MandiColors.Text)),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MandiColors.Primary,
+                            unfocusedBorderColor = MandiColors.Border
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -201,10 +260,15 @@ fun PrinterSetupScreen(
                             val clean = s.filter { ch -> ch.isDigit() || ch == '.' }
                             if (clean.count { it == '.' } <= 1) buyerCommText = clean
                         },
-                        label = { Text("Buyer Bill Print Commission (%)") },
+                        label = { Text("Buyer Bill Print Commission (%)", fontWeight = FontWeight.SemiBold) },
+                        textStyle = tabularStyle(TextStyle(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = MandiColors.Text)),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MandiColors.Primary,
+                            unfocusedBorderColor = MandiColors.Border
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Button(
@@ -219,10 +283,10 @@ fun PrinterSetupScreen(
                             settings = updated
                             Toast.makeText(context, "Print settings saved", Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
-                        Text("Save Print Settings", fontWeight = FontWeight.Bold)
+                        Text("Save Print Settings", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                     }
                 }
             }

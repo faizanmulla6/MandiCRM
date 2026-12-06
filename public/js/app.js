@@ -21,25 +21,31 @@ let state = {
 
 let autoLogoutTimer = null;
 let lastKeepaliveAt = 0;
-const SESSION_TIMEOUT_MS = 60 * 60 * 1000; // 1 hour of inactivity
 const KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000; // Slide backend session cookie every 5 min on activity
 
 function resetAutoLogoutTimer() {
-  if (autoLogoutTimer) clearTimeout(autoLogoutTimer);
+  if (autoLogoutTimer) {
+    clearTimeout(autoLogoutTimer);
+    autoLogoutTimer = null;
+  }
   if (!state.user) return;
   const now = Date.now();
   if (now - lastKeepaliveAt >= KEEPALIVE_INTERVAL_MS) {
     lastKeepaliveAt = now;
     api.post('/api/auth/keepalive', {}).catch(() => {});
   }
+  const autoEnabled = state.firm?.auto_logout_enabled === undefined ? true : Boolean(state.firm.auto_logout_enabled);
+  if (!autoEnabled) return;
+  const mins = Math.max(1, Number(state.firm?.auto_logout_minutes || 60));
+  const timeoutMs = mins * 60 * 1000;
   autoLogoutTimer = setTimeout(async () => {
     try { await api.post('/api/auth/logout', {}); } catch (_) {}
     state.user = null;
-    toast('Session expired after 1 hour of inactivity. Please sign in again.', 'info');
+    toast(`Session expired after ${mins} minute(s) of inactivity. Please sign in again.`, 'info');
     const boot = await api.get('/api/bootstrap');
     state.login_users = boot.login_users || [];
     renderLogin();
-  }, SESSION_TIMEOUT_MS);
+  }, timeoutMs);
 }
 
 ['click', 'keydown', 'mousemove', 'scroll', 'input', 'touchstart'].forEach(evt => {
@@ -727,6 +733,7 @@ async function renderCurrentView() {
     onFirmUpdated: (f) => {
       state.firm = f;
       applyGlobalPrintStyles(f);
+      resetAutoLogoutTimer();
       renderShell();
     },
   };

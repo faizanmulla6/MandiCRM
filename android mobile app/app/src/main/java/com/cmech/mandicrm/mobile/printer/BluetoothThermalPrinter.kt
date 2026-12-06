@@ -97,6 +97,9 @@ object BluetoothThermalPrinter {
      * ESC/POS 32-column thermal receipt matching Desktop MandiCRM's thermal Buyer Receipt format.
      */
     fun buildEscPosReceipt(settings: AppSettings, bill: Bill): ByteArray {
+        val is57 = settings.printerPaperWidth == "57mm"
+        val cols = if (is57) 32 else 48
+        val sep = "-".repeat(cols)
         val buf = ByteArrayOutputStream()
         fun cmd(vararg bytes: Int) = bytes.forEach { buf.write(it) }
         fun text(s: String) = buf.write(s.toByteArray(Charsets.US_ASCII))
@@ -105,54 +108,80 @@ object BluetoothThermalPrinter {
         cmd(0x1B, 0x40) // ESC @ Init
         cmd(0x1B, 0x61, 0x01) // Center
         cmd(0x1B, 0x45, 0x01) // Bold on
-        line(settings.shopName.uppercase(Locale.US).take(32))
+        line(settings.shopName.uppercase(Locale.US).take(cols))
         cmd(0x1B, 0x45, 0x00)
         if (settings.shopMobile.isNotBlank()) line("Ph: ${settings.shopMobile}")
         cmd(0x1B, 0x45, 0x01)
-        line("BUYER BILL / RECEIPT (${bill.paymentMode.uppercase(Locale.US)})")
+        line("BUYER BILL (${bill.paymentMode.uppercase(Locale.US)})".take(cols))
         cmd(0x1B, 0x45, 0x00)
-        line("--------------------------------")
+        line(sep)
 
         cmd(0x1B, 0x61, 0x00) // Left
-        line("Date: ${bill.billDate}  Bill:${bill.billNo.takeLast(10)}")
+        if (is57) {
+            line("Date: ${bill.billDate}")
+            line("Bill: ${bill.billNo.take(26)}")
+        } else {
+            line("Date: ${bill.billDate}  Bill:${bill.billNo.takeLast(14)}")
+        }
         cmd(0x1B, 0x45, 0x01)
-        line("Buyer: ${bill.buyerName.take(25)}")
+        line("Buyer: ${bill.buyerName.take(cols - 7)}")
         cmd(0x1B, 0x45, 0x00)
-        line("Staff: ${bill.staffName.take(25)}")
-        line("--------------------------------")
-        line("Item       Bg  Qty  Rate     Amt")
-        line("--------------------------------")
+        line("Staff: ${bill.staffName.take(cols - 7)}")
+        line(sep)
+        if (is57) {
+            line("Item                    Amt(Rs)")
+        } else {
+            line("Item                 Bg    Qty    Rate       Amt")
+        }
+        line(sep)
 
-        for (it in bill.items) {
-            val itemTitle = it.vegetableName.take(10).padEnd(10)
-            val bg = it.bags.toString().padStart(2)
-            val qty = String.format(Locale.US, "%.1f", it.qty).padStart(5)
-            val rate = String.format(Locale.US, "%.0f", it.rate).padStart(5)
-            val amt = String.format(Locale.US, "%.2f", it.amount).padStart(7)
-            line("$itemTitle $bg$qty$rate$amt")
+        bill.items.forEachIndexed { idx, it ->
+            if (is57) {
+                val prefix = "${idx + 1}.${it.vegetableName}".take(21).padEnd(22)
+                val amtStr = String.format(Locale.US, "%.2f", it.amount).padStart(10)
+                line("$prefix$amtStr")
+                val qtyStr = String.format(Locale.US, "%.1f", it.qty)
+                val rateStr = String.format(Locale.US, "%.0f", it.rate)
+                line("  ${it.bags}Bg x ${qtyStr}${it.unit} @${rateStr}".take(32))
+            } else {
+                val itemTitle = it.vegetableName.take(20).padEnd(20)
+                val bg = it.bags.toString().padStart(3)
+                val qty = String.format(Locale.US, "%.1f", it.qty).padStart(7)
+                val rate = String.format(Locale.US, "%.0f", it.rate).padStart(7)
+                val amt = String.format(Locale.US, "%.2f", it.amount).padStart(10)
+                line("$itemTitle $bg$qty$rate$amt")
+            }
             if (it.qtyExpr.isNotEmpty()) {
-                line("  (${it.qtyExpr.take(28)})")
+                line("  (${it.qtyExpr.take(cols - 4)})")
             }
         }
 
-        line("--------------------------------")
-        val totBg = bill.totalBags.toString().padStart(2)
-        val totQty = String.format(Locale.US, "%.1f", bill.totalQty).padStart(5)
-        val totAmt = String.format(Locale.US, "%.2f", bill.grandTotal).padStart(12)
-        line("Total      $totBg$totQty$totAmt")
+        line(sep)
+        if (is57) {
+            val totQtyStr = String.format(Locale.US, "%.1f", bill.totalQty)
+            line("Bags: ${bill.totalBags}  Qty: $totQtyStr")
+            val grossVal = String.format(Locale.US, "%.2f", bill.grandTotal).padStart(14)
+            line("${"Gross Total:".padEnd(18)}$grossVal")
+        } else {
+            val totBg = bill.totalBags.toString().padStart(3)
+            val totQty = String.format(Locale.US, "%.1f", bill.totalQty).padStart(7)
+            val totAmt = String.format(Locale.US, "%.2f", bill.grandTotal).padStart(17)
+            line("Total                $totBg$totQty$totAmt")
+        }
         val commPct = settings.buyerCommissionPct.coerceAtLeast(0.0)
         val commAmt = QtyExprEvaluator.round2(bill.grandTotal * (commPct / 100.0))
         val netAmt = QtyExprEvaluator.round2(bill.grandTotal + commAmt)
         if (commPct > 0.0) {
             val pctStr = if (commPct % 1.0 == 0.0) commPct.toInt().toString() else String.format(Locale.US, "%.2f", commPct).trimEnd('0').trimEnd('.')
-            val commLabel = "Comm ($pctStr%):".padEnd(18)
+            val labelWidth = cols - 12
+            val commLabel = "Comm ($pctStr%):".padEnd(labelWidth)
             val commVal = String.format(Locale.US, "%.2f", commAmt).padStart(12)
             line("$commLabel$commVal")
         }
         cmd(0x1B, 0x45, 0x01)
         line("Net Bill Amt: Rs.${String.format(Locale.US, "%.2f", netAmt)}")
         cmd(0x1B, 0x45, 0x00)
-        line("--------------------------------")
+        line(sep)
         cmd(0x1B, 0x61, 0x01) // Center
         line("Software Developed by")
         line("Cmech Droid Tech Solution")

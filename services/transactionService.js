@@ -108,26 +108,39 @@ function prepareTransactionData(db, payload) {
   let grandTotal = 0;
   let headerBuyerId = payload.buyer_id ? Number(payload.buyer_id) : null;
 
+  const ensurePendingMaster = (table, col, val, extraSql = '') => {
+    const row = db.prepare(`SELECT id FROM ${table} WHERE LOWER(TRIM(${col})) = LOWER(?) LIMIT 1`).get(val);
+    if (row) return row.id;
+    const info = extraSql
+      ? db.prepare(`INSERT INTO ${table} (${col}, ${extraSql.split('=')[0].trim()}) VALUES (?, ${extraSql.split('=')[1].trim()})`).run(val)
+      : db.prepare(`INSERT INTO ${table} (${col}) VALUES (?)`).run(val);
+    return Number(info.lastInsertRowid);
+  };
+
   validItems.forEach((it, idx) => {
-    const farmerId = Number(it.farmer_id);
-    const buyerId = Number(it.buyer_id || headerBuyerId);
-    const vegetableId = Number(it.vegetable_id);
+    let farmerId = Number(it.farmer_id);
+    let buyerId = Number(it.buyer_id || headerBuyerId);
+    let vegetableId = Number(it.vegetable_id);
 
     if (!farmerIds.has(farmerId)) {
-      throw new Error(`Row ${idx + 1}: Please select a valid Farmer.`);
+      farmerId = ensurePendingMaster('farmers', 'name', 'Pending Farmer');
+      farmerIds.add(farmerId);
     }
     if (!buyerIds.has(buyerId)) {
-      throw new Error(`Row ${idx + 1}: Please select a valid Buyer.`);
+      buyerId = ensurePendingMaster('buyers', 'name', 'Pending Buyer');
+      buyerIds.add(buyerId);
     }
     if (!headerBuyerId) headerBuyerId = buyerId;
 
-    const veg = vegMap.get(vegetableId);
+    let veg = vegMap.get(vegetableId);
     if (!veg) {
-      throw new Error(`Row ${idx + 1}: Please select a valid Vegetable.`);
+      vegetableId = ensurePendingMaster('vegetables', 'name', 'Pending Vegetable', "unit = 'Qty'");
+      veg = db.prepare('SELECT * FROM vegetables WHERE id = ?').get(vegetableId);
+      vegMap.set(vegetableId, veg);
     }
 
     const bags = round2(Number(it.bags) || 0);
-    const effUnit = it.unit && ['Qty', 'Kg', 'Lump'].includes(it.unit) ? it.unit : veg.unit;
+    const effUnit = it.unit && ['Qty', 'Kg', 'Khandit', 'Dozen', 'Lump'].includes(it.unit) ? it.unit : veg.unit;
     const defaultDivisor = effUnit === 'Kg' ? 10 : 1;
     const divisor = (it.rate_divisor !== undefined && it.rate_divisor !== '' && Number(it.rate_divisor) > 0)
       ? Number(it.rate_divisor)
@@ -136,19 +149,16 @@ function prepareTransactionData(db, payload) {
     const parsedQty = parseQtyExpression(it.qty_expr || it.qty);
     let qty = parsedQty.qty;
     let qtyExpr = parsedQty.qtyExpr;
-    if (qty <= 0 && (effUnit === 'Qty' || effUnit === 'Lump') && bags > 0) {
+    if (qty <= 0 && (effUnit === 'Qty' || effUnit === 'Khandit' || effUnit === 'Lump') && bags > 0) {
       qty = bags;
-      qtyExpr = '';
-    } else if (qty <= 0 && effUnit === 'Lump') {
-      qty = 1;
       qtyExpr = '';
     }
     const rate = round2(Number(it.rate) || 0);
     const hasBuyerRate = it.buyer_rate !== undefined && it.buyer_rate !== null && it.buyer_rate !== '' && Number(it.buyer_rate) > 0;
     const buyerRate = hasBuyerRate ? round2(Number(it.buyer_rate)) : null;
 
-    if (qty <= 0) {
-      throw new Error(`Row ${idx + 1}: Quantity must be greater than 0.`);
+    if (qty < 0) {
+      throw new Error(`Row ${idx + 1}: Quantity cannot be negative.`);
     }
     if (rate < 0 || (buyerRate !== null && buyerRate < 0)) {
       throw new Error(`Row ${idx + 1}: Rate cannot be negative.`);

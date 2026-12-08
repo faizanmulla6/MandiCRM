@@ -255,9 +255,11 @@ export async function renderAawak(container, ctx, subTab = 'entry', editAawak = 
         });
 
         const updateRowTotal = () => {
-          const b = Number(bInput.value) || 0;
+          const cleanBags = bInput.value.replace(/[^\d]/g, '');
+          if (bInput.value !== cleanBags) bInput.value = cleanBags;
+          const b = Number(cleanBags) || 0;
           const rent = Number(rInput.value) || 0;
-          rows[idx].bags = bInput.value;
+          rows[idx].bags = cleanBags;
           rows[idx].rent_per_bag = rInput.value;
           const tot = Math.round(b * rent * 100) / 100;
           rows[idx].total_amount = tot ? String(tot) : '';

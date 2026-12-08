@@ -1,0 +1,37 @@
+com.cmech.mandicrm.mobile.app-core-1.15.0-0 C:\Users\faiza\.gradle\caches\transforms-4\0743122865d33ec0ad11b1e9baaad496\transformed\core-1.15.0\res
+com.cmech.mandicrm.mobile.app-lifecycle-livedata-core-2.9.4-1 C:\Users\faiza\.gradle\caches\transforms-4\0a1e7458c02dcd3bd5afda45752488c4\transformed\lifecycle-livedata-core-2.9.4\res
+com.cmech.mandicrm.mobile.app-material-icons-core-release-2 C:\Users\faiza\.gradle\caches\transforms-4\0c611b8a4d73065ce650d0726050b0da\transformed\material-icons-core-release\res
+com.cmech.mandicrm.mobile.app-lifecycle-process-2.9.4-3 C:\Users\faiza\.gradle\caches\transforms-4\1b69b5d3c76c3e0e96ebabefcac385d7\transformed\lifecycle-process-2.9.4\res
+com.cmech.mandicrm.mobile.app-tracing-1.2.0-4 C:\Users\faiza\.gradle\caches\transforms-4\1dabf5640df23e7f2d26bda717d4ae22\transformed\tracing-1.2.0\res
+com.cmech.mandicrm.mobile.app-savedstate-release-5 C:\Users\faiza\.gradle\caches\transforms-4\1ed54255ec801c1f15c18054e4d91ee7\transformed\savedstate-release\res
+com.cmech.mandicrm.mobile.app-foundation-release-6 C:\Users\faiza\.gradle\caches\transforms-4\224c539290657c778b58a30874427443\transformed\foundation-release\res
+com.cmech.mandicrm.mobile.app-lifecycle-runtime-compose-release-7 C:\Users\faiza\.gradle\caches\transforms-4\23dda0d083ec050f401ba6dc677b8849\transformed\lifecycle-runtime-compose-release\res
+com.cmech.mandicrm.mobile.app-startup-runtime-1.1.1-8 C:\Users\faiza\.gradle\caches\transforms-4\2c80c0aeb2aca94173e8405c699f85ab\transformed\startup-runtime-1.1.1\res
+com.cmech.mandicrm.mobile.app-lifecycle-runtime-release-9 C:\Users\faiza\.gradle\caches\transforms-4\31ec67afd7f102e8f16e6e42e2956525\transformed\lifecycle-runtime-release\res
+com.cmech.mandicrm.mobile.app-activity-compose-1.10.1-10 C:\Users\faiza\.gradle\caches\transforms-4\35141871475b721cd5327b73c96d2166\transformed\activity-compose-1.10.1\res
+com.cmech.mandicrm.mobile.app-emoji2-1.4.0-11 C:\Users\faiza\.gradle\caches\transforms-4\3631b6d9db683efbb4fca30dfbd6e725\transformed\emoji2-1.4.0\res
+com.cmech.mandicrm.mobile.app-lifecycle-viewmodel-ktx-2.9.4-12 C:\Users\faiza\.gradle\caches\transforms-4\40ff819a239ee4fbb6b0e1acc2ea533d\transformed\lifecycle-viewmodel-ktx-2.9.4\res
+com.cmech.mandicrm.mobile.app-core-ktx-1.15.0-13 C:\Users\faiza\.gradle\caches\transforms-4\460c1e3ee6bd5b3d588f24b16ac8d13c\transformed\core-ktx-1.15.0\res
+com.cmech.mandicrm.mobile.app-core-runtime-2.2.0-14 C:\Users\faiza\.gradle\caches\transforms-4\7040d9395aa282c5bb56a1ebe5bc0ea3\transformed\core-runtime-2.2.0\res
+com.cmech.mandicrm.mobile.app-graphics-path-1.0.1-15 C:\Users\faiza\.gradle\caches\transforms-4\7094522bd012c074fc7106687707e8ca\transformed\graphics-path-1.0.1\res
+com.cmech.mandicrm.mobile.app-customview-poolingcontainer-1.0.0-16 C:\Users\faiza\.gradle\caches\transforms-4\70aec4975570fd1ec58dc8caae027ae5\transformed\customview-poolingcontainer-1.0.0\res
+com.cmech.mandicrm.mobile.app-profileinstaller-1.4.0-17 C:\Users\faiza\.gradle\caches\transforms-4\76470350b73484e5cf869ddb44eb3fe0\transformed\profileinstaller-1.4.0\res
+com.cmech.mandicrm.mobile.app-activity-ktx-1.10.1-18 C:\Users\faiza\.gradle\caches\transforms-4\858c260c02cea367f16573901af50e90\transformed\activity-ktx-1.10.1\res
+com.cmech.mandicrm.mobile.app-ui-release-19 C:\Users\faiza\.gradle\caches\transforms-4\a8474a51720e138d50c03e8c67ed1940\transformed\ui-release\res
+com.cmech.mandicrm.mobile.app-material3-20 C:\Users\faiza\.gradle\caches\transforms-4\ace3fdb9303e933a28ae8d4af45617c9\transformed\material3\res
+com.cmech.mandicrm.mobile.app-core-viewtree-1.0.0-21 C:\Users\faiza\.gradle\caches\transforms-4\b1ec73985a1d6c200353dce0af8ec2fe\transformed\core-viewtree-1.0.0\res
+com.cmech.mandicrm.mobile.app-activity-1.10.1-22 C:\Users\faiza\.gradle\caches\transforms-4\c5e891331775519d0008299919b5d394\transformed\activity-1.10.1\res
+com.cmech.mandicrm.mobile.app-annotation-experimental-1.4.1-23 C:\Users\faiza\.gradle\caches\transforms-4\d71f1968ca0d76d2de3d3896481fdfb4\transformed\annotation-experimental-1.4.1\res
+com.cmech.mandicrm.mobile.app-lifecycle-viewmodel-savedstate-release-24 C:\Users\faiza\.gradle\caches\transforms-4\df6d47a50f224c5361e2658be116771d\transformed\lifecycle-viewmodel-savedstate-release\res
+com.cmech.mandicrm.mobile.app-savedstate-ktx-1.3.3-25 C:\Users\faiza\.gradle\caches\transforms-4\e20eebbf1dc07592a5564925f3ce0016\transformed\savedstate-ktx-1.3.3\res
+com.cmech.mandicrm.mobile.app-lifecycle-viewmodel-release-26 C:\Users\faiza\.gradle\caches\transforms-4\e33fb799bd92d14ea4d2326e81ab8963\transformed\lifecycle-viewmodel-release\res
+com.cmech.mandicrm.mobile.app-material-icons-extended-release-27 C:\Users\faiza\.gradle\caches\transforms-4\efeeb12dfdd90239d269ade5a3d640ee\transformed\material-icons-extended-release\res
+com.cmech.mandicrm.mobile.app-ui-graphics-release-28 C:\Users\faiza\.gradle\caches\transforms-4\ff35b9b4fd741d572b8efa8cc1590747\transformed\ui-graphics-release\res
+com.cmech.mandicrm.mobile.app-pngs-29 D:\Commision agent V2\MandiCRM 2.0\app\build\generated\res\pngs\release
+com.cmech.mandicrm.mobile.app-resValues-30 D:\Commision agent V2\MandiCRM 2.0\app\build\generated\res\resValues\release
+com.cmech.mandicrm.mobile.app-packageReleaseResources-31 D:\Commision agent V2\MandiCRM 2.0\app\build\intermediates\incremental\release\packageReleaseResources\merged.dir
+com.cmech.mandicrm.mobile.app-packageReleaseResources-32 D:\Commision agent V2\MandiCRM 2.0\app\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
+com.cmech.mandicrm.mobile.app-merged-not-compiled-resources-33 D:\Commision agent V2\MandiCRM 2.0\app\build\intermediates\merged-not-compiled-resources\release
+com.cmech.mandicrm.mobile.app-release-34 D:\Commision agent V2\MandiCRM 2.0\app\build\intermediates\merged_res\release\mergeReleaseResources
+com.cmech.mandicrm.mobile.app-main-35 D:\Commision agent V2\MandiCRM 2.0\app\src\main\res
+com.cmech.mandicrm.mobile.app-release-36 D:\Commision agent V2\MandiCRM 2.0\app\src\release\res

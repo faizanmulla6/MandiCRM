@@ -1886,6 +1886,8 @@ function createServerApp(dbPath = null) {
     const vegetables = db.prepare('SELECT id, name, unit, rate_divisor FROM vegetables WHERE active = 1 ORDER BY name COLLATE NOCASE ASC').all();
     const transporters = db.prepare('SELECT id, name, mobile_no, vehicle_no FROM transporters WHERE active = 1 ORDER BY name COLLATE NOCASE ASC').all();
     const pendingStock = aawakService.getPendingStock(db).pending_lots || [];
+    const farmerLedgers = ledgerService.getFarmerLedgers(db, { activeOnly: true });
+    const buyerLedgers = ledgerService.getBuyerLedgers(db, { activeOnly: true });
 
     return {
       schema: 'mandicrm-masters-v1',
@@ -1909,6 +1911,8 @@ function createServerApp(dbPath = null) {
         vegetable_name: l.vegetable_name,
         pending_bags: l.pending_bags,
       })),
+      farmer_ledgers: farmerLedgers,
+      buyer_ledgers: buyerLedgers,
     };
   }
 
@@ -1973,6 +1977,18 @@ function createServerApp(dbPath = null) {
       return res.status(401).json({ error: 'Invalid LAN Sync PIN.' });
     }
     res.json(buildMobileMasterBundle());
+  });
+
+  app.get('/api/mobile/lan/ledgers', requireMobileSyncEnabled, (req, res) => {
+    if (!verifyLanSyncPin(req)) {
+      return res.status(401).json({ error: 'Invalid LAN Sync PIN.' });
+    }
+    res.json({
+      schema: 'mandicrm-ledgers-v1',
+      synced_at: localTimestamp(),
+      farmer_ledgers: ledgerService.getFarmerLedgers(db, { activeOnly: true }),
+      buyer_ledgers: ledgerService.getBuyerLedgers(db, { activeOnly: true }),
+    });
   });
 
   app.post('/api/mobile/lan/push-bills', requireMobileSyncEnabled, (req, res) => {

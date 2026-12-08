@@ -18,6 +18,26 @@ function parseQtyExpr(raw) {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+function countBagsFromQtyExpr(raw) {
+  const s = String(raw ?? '').trim().replace(/×/g, '*').replace(/\s+/g, '');
+  if (!s || (!s.includes('+') && !s.includes('*'))) return 0;
+  const parts = s.split('+').filter(Boolean);
+  let bags = 0;
+  for (const part of parts) {
+    if (part.includes('*')) {
+      const factors = part.split('*').filter(Boolean).map(Number);
+      if (factors.length >= 2 && factors.every(n => Number.isFinite(n) && n > 0)) {
+        // Use trailing multiplier count (e.g. 20*3 -> 3)
+        bags += Math.round(factors[factors.length - 1]);
+      }
+    } else {
+      const n = Number(part);
+      if (Number.isFinite(n) && n > 0) bags += 1;
+    }
+  }
+  return bags > 0 ? bags : 0;
+}
+
 // Persist unsaved New Transaction draft across tab navigation
 let draftEntry = null;
 let cachedPendingLotsForDraft = [];
@@ -420,8 +440,8 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
             <th class="sl-col" style="width:2.5%;">Sl</th>
             <th style="width:11.5%;">Farmer Name</th>
             <th style="width:11%;">Vegetable</th>
-            <th style="width:4.5%;">Bags</th>
             <th style="width:18%;">Qty</th>
+            <th style="width:4.5%;">Bags</th>
             <th style="width:6.5%;">Rate (₹)</th>
             <th style="width:7%;" class="num">Amount</th>
             <th style="width:11.5%;">Buyer Name</th>
@@ -648,21 +668,24 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
     for (let i = startIdx; i < startIdx + count; i++) {
       const r = rowsState[i];
       const tr = document.createElement('tr');
+      const unitNorm = r.unit === 'Lump' ? 'Khandit' : r.unit;
+      const bagsWhole = (r.bags !== '' && r.bags !== null && r.bags !== undefined) ? String(Math.round(Number(r.bags) || 0) || (r.bags === '0' || r.bags === 0 ? '0' : '')) : '';
       tr.innerHTML = `
         <td class="sl-col">${i + 1}</td>
         <td class="ac-wrap"><input type="text" class="in-farmer" placeholder="Farmer..." value="${esc(r.farmer_name)}" autocomplete="off"></td>
         <td class="ac-wrap"><input type="text" class="in-veg" placeholder="Vegetable..." value="${esc(r.vegetable_name)}" autocomplete="off"></td>
-        <td><input type="number" min="0" step="1" class="in-bags" value="${r.bags}"></td>
         <td>
           <div style="display:flex;align-items:center;gap:2px;">
             <input type="text" class="in-qty" style="min-width:0;flex:1;" value="${esc(r.qty)}">
-            <select class="in-unit" style="padding:5px 2px;font-size:12px;width:50px;flex-shrink:0;">
-              <option value="Qty" ${(!r.unit || r.unit === 'Qty') ? 'selected' : ''}>Qty</option>
-              <option value="Kg" ${r.unit === 'Kg' ? 'selected' : ''}>Kg</option>
-              <option value="Lump" ${r.unit === 'Lump' ? 'selected' : ''}>Lump</option>
+            <select class="in-unit" style="padding:5px 2px;font-size:12px;width:62px;flex-shrink:0;">
+              <option value="Qty" ${(!unitNorm || unitNorm === 'Qty') ? 'selected' : ''}>Qty</option>
+              <option value="Kg" ${unitNorm === 'Kg' ? 'selected' : ''}>Kg</option>
+              <option value="Khandit" ${unitNorm === 'Khandit' ? 'selected' : ''}>Khandit</option>
+              <option value="Dozen" ${unitNorm === 'Dozen' ? 'selected' : ''}>Dozen</option>
             </select>
           </div>
         </td>
+        <td><input type="number" min="0" step="1" class="in-bags" value="${esc(bagsWhole)}"></td>
         <td><input type="number" step="0.01" class="in-rate" value="${r.rate}"></td>
         <td class="num cell-amount" style="font-size:13px;">${(r.buyer_amount || r.amount) ? fmtINR(r.buyer_amount || r.amount) : '—'}</td>
         <td class="ac-wrap"><input type="text" class="in-buyer" placeholder="Buyer..." value="${esc(r.buyer_name)}" autocomplete="off"></td>
@@ -809,7 +832,7 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
           unitSel.value = v.unit;
           maybeCopyFarmerFromAbove(i);
           recomputeRow(i, tr);
-          bagsIn.focus();
+          qtyIn.focus();
         }
       );
 
@@ -841,20 +864,46 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
         const u = unitSel.value;
         r.unit = u;
         r.rate_divisor = u === 'Kg' ? 10 : 1;
-        if (u === 'Lump' && (!qtyIn.value || Number(qtyIn.value) <= 0)) {
+        if (u === 'Khandit' && (!qtyIn.value || Number(qtyIn.value) <= 0)) {
           qtyIn.value = '1';
           r.qty = '1';
         }
         recomputeRow(i, tr);
       });
 
+      bagsIn.addEventListener('focus', () => {
+        if (bagsIn.value && bagsIn.value.includes('.')) {
+          const whole = String(Math.round(Number(bagsIn.value) || 0));
+          bagsIn.value = whole;
+          r.bags = whole;
+        }
+      });
+
       bagsIn.addEventListener('input', () => {
-        r.bags = bagsIn.value;
+        const clean = bagsIn.value.replace(/[^\d]/g, '');
+        if (bagsIn.value !== clean) bagsIn.value = clean;
+        r.bags = clean;
+        r._manualBags = clean !== '';
         maybeCopyFarmerFromAbove(i);
         recomputeRow(i, tr);
       });
+
+      qtyIn.addEventListener('focus', () => {
+        const raw = qtyIn.value.trim();
+        if (/^\d+\.0+$/.test(raw)) {
+          const whole = String(Math.round(Number(raw)));
+          qtyIn.value = whole;
+          r.qty = whole;
+        }
+      });
+
       qtyIn.addEventListener('input', () => {
         r.qty = qtyIn.value;
+        const autoBags = countBagsFromQtyExpr(r.qty);
+        if (autoBags > 0 && !r._manualBags) {
+          r.bags = String(autoBags);
+          bagsIn.value = String(autoBags);
+        }
         maybeCopyFarmerFromAbove(i);
         recomputeRow(i, tr);
       });
@@ -870,6 +919,24 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
       commIn.addEventListener('input', () => {
         r.commission_pct = commIn.value;
         recomputeRow(i, tr);
+      });
+
+      tr.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+        const t = e.target;
+        if (!t || !t.matches('input, select')) return;
+        e.preventDefault();
+        const colClasses = ['in-farmer', 'in-veg', 'in-qty', 'in-unit', 'in-bags', 'in-rate', 'in-buyer', 'in-buyer-rate', 'in-comm', 'in-staff'];
+        const cls = colClasses.find(c => t.classList.contains(c)) || 'in-farmer';
+        let nextTr = tr.nextElementSibling;
+        if (!nextTr) {
+          document.getElementById('addRowsBtn')?.click();
+          nextTr = tr.nextElementSibling;
+        }
+        if (nextTr) {
+          const targetEl = nextTr.querySelector(`.${cls}`) || nextTr.querySelector('.in-farmer');
+          if (targetEl) targetEl.focus();
+        }
       });
     }
   }
@@ -1492,6 +1559,8 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
     const filled = rowsState.filter(r =>
       r.farmer_id || (r.farmer_name && r.farmer_name.trim()) ||
       r.vegetable_id || (r.vegetable_name && r.vegetable_name.trim()) ||
+      r.buyer_id || (r.buyer_name && r.buyer_name.trim()) ||
+      Number(r.bags) > 0 ||
       parseQtyExpr(r.qty) > 0 || Number(r.rate) > 0 || Number(r.buyer_rate) > 0
     );
     if (filled.length === 0) {
@@ -1506,15 +1575,10 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
 
     for (let i = 0; i < filled.length; i++) {
       const r = filled[i];
-      if (!r.farmer_id) return toast(`Please enter a Farmer name on row with ${r.vegetable_name || 'data'}.`, 'error');
-      const effBuyerId = r.buyer_id || (defaultBuyer && defaultBuyer.id);
-      if (!effBuyerId) return toast(`Please enter a Buyer name for ${r.farmer_name} (${r.vegetable_name || 'row'}).`, 'error');
-      r.buyer_id = effBuyerId;
-      r.buyer_name = r.buyer_name || (defaultBuyer && defaultBuyer.label) || '';
-      if (!r.vegetable_id) return toast(`Please enter a Vegetable name for ${r.farmer_name}.`, 'error');
-      if (!(parseQtyExpr(r.qty) > 0)) return toast(`Quantity must be > 0 for ${r.farmer_name} - ${r.vegetable_name}.`, 'error');
-      if ((r.buyer_name || '').trim().toLowerCase() === 'cash business' && !(r.staff_name && r.staff_name.trim())) {
-        return toast(`"Recd By" staff is mandatory for Cash Business (${r.farmer_name} - ${r.vegetable_name}).`, 'error');
+      const effBuyerId = r.buyer_id || (defaultBuyer && defaultBuyer.id) || null;
+      if (effBuyerId) {
+        r.buyer_id = effBuyerId;
+        r.buyer_name = r.buyer_name || (defaultBuyer && defaultBuyer.label) || '';
       }
     }
 
@@ -1531,37 +1595,40 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
     const buyerSummary = new Map();
     const farmerTotals = new Map();
     for (const r of filled) {
-      const bPrev = buyerSummary.get(r.buyer_id) || { buyer_name: r.buyer_name, gross: 0, comm: 0, total: 0, rows: 0 };
+      const bKey = r.buyer_id || 'pending';
+      const bPrev = buyerSummary.get(bKey) || { buyer_name: r.buyer_name || 'Pending Buyer', gross: 0, comm: 0, total: 0, rows: 0 };
       bPrev.gross = round2(bPrev.gross + (r.buyer_amount || r.amount));
       bPrev.comm = round2(bPrev.comm + r.commission_amount);
       bPrev.total = round2(bPrev.total + r.total_amount);
       bPrev.rows += 1;
-      buyerSummary.set(r.buyer_id, bPrev);
+      buyerSummary.set(bKey, bPrev);
 
-      const hasExistingDed = existingDedMap.has(r.farmer_id);
-      const exDed = hasExistingDed ? existingDedMap.get(r.farmer_id) : null;
-      const fPrev = farmerTotals.get(r.farmer_id) || {
-        farmer_id: r.farmer_id,
-        farmer_name: r.farmer_name,
-        gross: 0,
-        hamali: 0,
-        transport: exDed ? (exDed.transport_amount || 0) : 0,
-        advance: exDed ? (exDed.advance_amount || 0) : 0,
-        advance_paid_by: exDed ? (exDed.advance_paid_by || '') : '',
-      };
-      fPrev.gross = round2(fPrev.gross + r.amount);
-      fPrev.hamali = round2(fPrev.hamali + calcRowHamali(r.vegetable_id, r.bags, parseQtyExpr(r.qty)));
-      if (!hasExistingDed) {
-        const rowIdx = rowsState.indexOf(r);
-        const simRow = rowIdx >= 0 ? liveSim.rowResults[rowIdx] : null;
-        if (simRow && simRow.estRent > 0) {
-          fPrev.transport = round2(fPrev.transport + simRow.estRent);
-        } else if (r.aawak_item_id) {
-          const rentPerBag = Number(r.aawak_rent_per_bag) || aawakRentMap.get(r.aawak_item_id) || 0;
-          fPrev.transport = round2(fPrev.transport + round2((Number(r.bags) || 0) * rentPerBag));
+      if (r.farmer_id) {
+        const hasExistingDed = existingDedMap.has(r.farmer_id);
+        const exDed = hasExistingDed ? existingDedMap.get(r.farmer_id) : null;
+        const fPrev = farmerTotals.get(r.farmer_id) || {
+          farmer_id: r.farmer_id,
+          farmer_name: r.farmer_name,
+          gross: 0,
+          hamali: 0,
+          transport: exDed ? (exDed.transport_amount || 0) : 0,
+          advance: exDed ? (exDed.advance_amount || 0) : 0,
+          advance_paid_by: exDed ? (exDed.advance_paid_by || '') : '',
+        };
+        fPrev.gross = round2(fPrev.gross + r.amount);
+        fPrev.hamali = round2(fPrev.hamali + calcRowHamali(r.vegetable_id, r.bags, parseQtyExpr(r.qty)));
+        if (!hasExistingDed) {
+          const rowIdx = rowsState.indexOf(r);
+          const simRow = rowIdx >= 0 ? liveSim.rowResults[rowIdx] : null;
+          if (simRow && simRow.estRent > 0) {
+            fPrev.transport = round2(fPrev.transport + simRow.estRent);
+          } else if (r.aawak_item_id) {
+            const rentPerBag = Number(r.aawak_rent_per_bag) || aawakRentMap.get(r.aawak_item_id) || 0;
+            fPrev.transport = round2(fPrev.transport + round2((Number(r.bags) || 0) * rentPerBag));
+          }
         }
+        farmerTotals.set(r.farmer_id, fPrev);
       }
-      farmerTotals.set(r.farmer_id, fPrev);
     }
 
     const farmerList = Array.from(farmerTotals.values());
@@ -1665,14 +1732,6 @@ export async function renderTxnEntry(container, { firm, editTxnId = null, naviga
 
         document.getElementById('revConfirm').onclick = async () => {
           const rowsRev = Array.from(tbodyRev.querySelectorAll('tr'));
-          for (const tr of rowsRev) {
-            const advAmt = Number(tr.querySelector('.rev-advance').value) || 0;
-            const paidBy = tr.querySelector('.rev-paid-by').value.trim();
-            if (advAmt > 0 && !paidBy) {
-              const fname = farmerList[Number(tr.dataset.idx)]?.farmer_name || 'Farmer';
-              return toast(`Please select "Paid By" staff for Advance to ${fname}.`, 'error');
-            }
-          }
           const farmerDeductions = rowsRev.map(tr => ({
             farmer_id: Number(tr.dataset.fid),
             hamali_amount: Number(tr.querySelector('.rev-hamali').value) || 0,

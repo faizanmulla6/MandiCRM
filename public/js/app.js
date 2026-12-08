@@ -9,6 +9,15 @@ import { renderAccounts } from './views/accounts.js';
 import { renderAawak } from './views/aawak.js';
 
 const root = document.getElementById('root');
+
+// Prevent mouse scroll wheel from accidentally changing numeric input values
+document.addEventListener('wheel', (e) => {
+  const el = document.activeElement;
+  if (el && el.tagName === 'INPUT' && el.type === 'number' && (e.target === el || el.contains(e.target))) {
+    e.preventDefault();
+  }
+}, { passive: false });
+
 let state = {
   user: null,
   firm: null,
@@ -563,7 +572,7 @@ function renderShell() {
           </div>
           <div class="topbar-right">
             <span class="badge badge-indigo">Default Comm: ${state.firm?.default_commission_pct ?? 8}%</span>
-            <button class="btn btn-secondary btn-sm" id="changePwdBtn">Change Password</button>
+            <button class="btn btn-secondary btn-sm" id="refreshBtn" title="Refresh data">⟳ Refresh</button>
           </div>
         </header>
         <main class="content" id="viewContainer"></main>
@@ -602,32 +611,16 @@ function renderShell() {
     renderLogin();
   };
 
-  document.getElementById('changePwdBtn').onclick = () => {
-    showModal({
-      title: `Change Password — ${state.user.full_name}`,
-      bodyHtml: `
-        <div class="form-group"><label>Current Password *</label><input type="password" id="cpCur"></div>
-        <div class="form-group"><label>New Password * (min 4 chars)</label><input type="password" id="cpNew"></div>
-        <div class="form-group"><label>Confirm New Password *</label><input type="password" id="cpConf"></div>
-      `,
-      footerHtml: `<button class="btn btn-secondary" id="cpCancel">Cancel</button><button class="btn btn-primary" id="cpSave">Update Password</button>`,
-      onMount: (close) => {
-        document.getElementById('cpCancel').onclick = close;
-        document.getElementById('cpSave').onclick = async () => {
-          const cur = document.getElementById('cpCur').value;
-          const nw = document.getElementById('cpNew').value;
-          const cf = document.getElementById('cpConf').value;
-          if (nw !== cf) return toast('New passwords do not match.', 'error');
-          try {
-            await api.post('/api/auth/change-password', { current_password: cur, new_password: nw });
-            toast('Password changed successfully!', 'success');
-            close();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        };
-      },
-    });
+  document.getElementById('refreshBtn').onclick = async () => {
+    try {
+      const boot = await api.get('/api/bootstrap');
+      if (boot.firm) state.firm = boot.firm;
+      if (boot.user) state.user = boot.user;
+      await navigate(state.route || 'dashboard', state.routeParams || {});
+      toast('Data refreshed', 'success');
+    } catch (err) {
+      toast(err.message || 'Refresh failed', 'error');
+    }
   };
 
   const hiddenBtn = document.getElementById('hiddenProfitBtn');
